@@ -9,10 +9,8 @@
 // asked to redraw.
 //
 // The image is pre-scaled by the converter (see images/fancypointer.c) so the
-// boss-to-tip distance is exactly NEEDLE_LEN on the 800x480 design canvas. On
-// this 1024x600 variant ui_scale.h adds a 1.25x runtime scale on top, which is
-// what keeps the needle proportional to the scaled-up dial. Rotation and scale
-// are one combined transform in LVGL, so this does not cost a second pass.
+// boss-to-tip distance is exactly NEEDLE_LEN on the panel; the artwork here is
+// pre-cut at 1.25x so no runtime scale is stacked on the rotation.
 
 #include "ui.h"
 #include "ui_scale.h"   /* 1.25x layout scale for the 1024x600 panel */
@@ -230,17 +228,8 @@ void ui_Screen9_screen_init(void)
     // the boss. Creation order is z-order.
     dial_pointer = lv_image_create(cont);
     lv_image_set_src(dial_pointer, &fancypointer);
-    // The pivot stays in SOURCE image pixels — ui_scale.h deliberately leaves
-    // lv_image_set_pivot() alone, because the 1.25x it applies to the image is
-    // a transform ABOUT that pivot, not a resample of the source.
     lv_image_set_pivot(dial_pointer, POINTER_PIVOT_X, POINTER_PIVOT_Y);
-    // So the position has to mix spaces by hand: the dial centre is a scaled
-    // dial coordinate, the pivot offset is unscaled source pixels. Written with
-    // the function name parenthesised to bypass the ui_scale.h shim, which
-    // would otherwise scale the pivot term too and leave the boss ~9 px off the
-    // dial centre.
-    (lv_obj_set_pos)(dial_pointer, ui_s(DIAL_R) - POINTER_PIVOT_X,
-                                   ui_s(DIAL_R) - POINTER_PIVOT_Y);
+    lv_obj_set_pos(dial_pointer, DIAL_R - POINTER_PIVOT_X, DIAL_R - POINTER_PIVOT_Y);
 
     lv_obj_t * hub = lv_obj_create(cont);
     lv_obj_set_size(hub, HUB_SIZE, HUB_SIZE);

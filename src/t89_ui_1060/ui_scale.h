@@ -29,7 +29,7 @@
  * --------------
  *   - object position / size / alignment offsets
  *   - style lengths: padding, radius, border, outline, line, arc, shadow, tick
- *   - images, via lv_image_set_src() also setting a 1.25x transform scale
+ *   - image PIVOTS (the artwork itself is pre-cut at 1.25x, see Images below)
  *   - fonts, by remapping each font name to the next size up (see below)
  *
  * WHAT IS NOT
@@ -78,9 +78,6 @@ static inline int32_t ui_s(int32_t v)
 {
     return LV_COORD_IS_PX(v) ? (v * UI_SCALE_NUM) / UI_SCALE_DEN : v;
 }
-
-/* Image transform scale: LVGL's 256 == 1.0, so 1.25x == 320. */
-#define UI_IMG_SCALE   ((256 * UI_SCALE_NUM) / UI_SCALE_DEN)
 
 /* =====================================================================
  * Geometry setters.
@@ -142,20 +139,23 @@ static inline int32_t ui_s(int32_t v)
 /* =====================================================================
  * Images
  *
- * The artwork is raster and sized for the 800x480 canvas (the RPM strip is
- * 701 px wide, the title 800). Left alone it would sit undersized inside a
- * 1.25x layout, so setting a source also sets a 1.25x transform scale. The
- * default image pivot is the centre, and every image on these screens is
- * centre-aligned, so it grows symmetrically about its anchor.
+ * The artwork in src/t89_ui_1060/images IS ALREADY CUT AT 1.25x, generated from
+ * the 800x480 originals by tools/recut_images.py. So there is NO runtime image
+ * transform here and lv_image_set_src() is deliberately left unshimmed.
  *
- * Pivots are NOT scaled: lv_image_set_pivot() is in SOURCE image pixels, which
- * this does not change.
+ * That is a performance decision, not a cosmetic one. The previous scheme set a
+ * 1.25x lv_image_set_scale() on every image, which put all of them on LVGL's
+ * software TRANSFORM path instead of a plain blit. Measured on hardware that
+ * was ~70% of total render time — images were 4% of the drawn pixels but most
+ * of the cost. Pre-sized artwork removes the transform entirely.
+ *
+ * Pivots ARE scaled here, which is the opposite of the old scheme. A pivot is
+ * in SOURCE image pixels; the sources are now 1.25x bigger, so a pivot literal
+ * copied from the 800x480 tree has to grow with them. Because of that, screens
+ * using a pivot no longer need to mix scaled and unscaled spaces by hand and
+ * stay byte-identical to their src/t89_ui counterparts.
  * ===================================================================== */
-#define lv_image_set_src(o, src)                        \
-    do {                                                \
-        lv_image_set_src(o, src);                       \
-        lv_image_set_scale(o, UI_IMG_SCALE);            \
-    } while(0)
+#define lv_image_set_pivot(o, x, y)     lv_image_set_pivot(o, ui_s(x), ui_s(y))
 
 /* =====================================================================
  * Fonts
