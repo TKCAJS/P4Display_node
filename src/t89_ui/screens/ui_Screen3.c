@@ -7,6 +7,21 @@ lv_obj_t * ui_Screen3_dashboardbutton = NULL;
 lv_obj_t * ui_Screen3_menubutton = NULL;
 lv_obj_t * ui_Screen3_clutch_img = NULL;
 
+// Clutch plate rotation: 6 rpm, i.e. one turn every 10 s.
+//
+// lv_image_set_rotation() works in 0.1 degree units, so a full turn is 3600 of
+// them. Running 0 -> 3600 over 10 s on a linear path is a constant 36 deg/s,
+// and the wrap is seamless because set_rotation() normalises 3600 back to 0.
+//
+// The pivot is left at its default, which is the image centre (LV_PCT(50) on
+// both axes).
+#define CLUTCH_TURN_MS 10000
+
+static void clutch_rotation_anim_cb(void * var, int32_t v)
+{
+    lv_image_set_rotation((lv_obj_t *)var, v);
+}
+
 void ui_Screen3_screen_init(void)
 {
     ui_Screen3 = lv_obj_create(NULL);
@@ -22,10 +37,32 @@ void ui_Screen3_screen_init(void)
     // Title
     ui_screen_title_create(ui_Screen3, "CLUTCH");
 
-    // Static clutch plate image
+    // Clutch plate image, turning continuously at 6 rpm
     ui_Screen3_clutch_img = lv_image_create(ui_Screen3);
     lv_image_set_src(ui_Screen3_clutch_img, &clutch);
     lv_obj_center(ui_Screen3_clutch_img);
+
+    // Nearest-neighbour sampling for the rotation. LVGL's antialiased transform
+    // reads 4 source texels per output pixel; this reads 1. The rotated image is
+    // what limits this screen's frame rate, and the frame rate IS the animation's
+    // smoothness here, so the trade buys motion at the cost of harder edges.
+    // Measured on the 7" board at 375px: 115 ms/frame antialiased vs 85 ms
+    // without. This panel draws the plate at 300px, so it starts off cheaper.
+    lv_image_set_antialias(ui_Screen3_clutch_img, false);
+
+    // Runs for the life of the node: screens are built once in ui_init() and
+    // never destroyed. That costs nothing while Screen3 is hidden — LVGL skips
+    // invalidation for objects that are not on the active screen, so the only
+    // work is the callback itself.
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, ui_Screen3_clutch_img);
+    lv_anim_set_exec_cb(&a, clutch_rotation_anim_cb);
+    lv_anim_set_values(&a, 0, 3600);
+    lv_anim_set_duration(&a, CLUTCH_TURN_MS);
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_path_cb(&a, lv_anim_path_linear);   // constant angular speed
+    lv_anim_start(&a);
 }
 
 void ui_Screen3_screen_destroy(void)
