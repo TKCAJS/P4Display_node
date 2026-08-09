@@ -445,15 +445,29 @@ esp_err_t board_p4_touch_init(void)
     };
     ESP_RETURN_ON_ERROR(i2c_new_master_bus(&bus_cfg, &s_i2c_bus), TAG, "i2c_new_master_bus failed");
 
-    // --- 2. Release GT911 from reset so it shows up on the bus ---
+    // --- 2. Reset the GT911, driving INT to select its I2C address ---
+    // The GT911 latches its I2C address from the INT level while RST is
+    // released: INT low -> 0x5D, INT high -> 0x14. INT must therefore be DRIVEN
+    // across the whole reset, not left floating. It floats on this board unless
+    // we do this — the 4.3" sibling BSP never had to, because its INT is not
+    // wired to the SoC (BOARD_P4_TOUCH_INT = -1) and settles the same way every
+    // time. Here a floating INT latches an arbitrary address, and the vendor
+    // driver's own reset in step 5 can then latch a DIFFERENT one than step 3
+    // probed, so the first register read NACKs and touch init fails.
+    // Hold INT low to ask for 0x5D; step 5 repeats the same selection.
 #if BOARD_P4_TOUCH_RST >= 0
     {
         gpio_config_t rst = { .pin_bit_mask = 1ULL << BOARD_P4_TOUCH_RST, .mode = GPIO_MODE_OUTPUT };
         gpio_config(&rst);
+#if BOARD_P4_TOUCH_INT >= 0
+        gpio_config_t intp = { .pin_bit_mask = 1ULL << BOARD_P4_TOUCH_INT, .mode = GPIO_MODE_OUTPUT };
+        gpio_config(&intp);
+        gpio_set_level(BOARD_P4_TOUCH_INT, 0);   // address select: 0x5D
+#endif
         gpio_set_level(BOARD_P4_TOUCH_RST, 0);
         esp_rom_delay_us(10 * 1000);
         gpio_set_level(BOARD_P4_TOUCH_RST, 1);
-        esp_rom_delay_us(50 * 1000);   // GT911 boot
+        esp_rom_delay_us(50 * 1000);   // GT911 boot, INT still held low
         ESP_LOGI(TAG, "GT911 reset pulsed on GPIO%d", BOARD_P4_TOUCH_RST);
     }
 #endif
@@ -478,11 +492,20 @@ esp_err_t board_p4_touch_init(void)
                         "new_panel_io_i2c failed");
 
     // --- 5. GT911 driver ---
+    // driver_data MUST be set. It is what makes the driver drive INT during its
+    // own reset to re-select the address we probed (and wait the GT911's 50ms
+    // boot); with it NULL the driver falls back to a blind RST toggle that can
+    // land the chip on the other address. static, because the driver memcpy's
+    // the config and keeps this pointer past the call.
+    //
     // NOTE: the vendor demo passes x_max=600 / y_max=1024 here, which is its own
     // width/height swapped. For a landscape 1024x600 panel with swap_xy=0 that
     // is wrong (it would clamp x at 600 and never reach the right-hand ~40% of
-    // the screen), so we use the panel's real dims. If touch comes back
-    // transposed on hardware, the fix is swap_xy/mirror below, not these maxima.
+    // the screen), so we use the panel's real dims. Verified on hardware: taps
+    // land on target across the full width with the flags below all 0.
+    static esp_lcd_touch_io_gt911_config_t tp_drv_cfg;
+    tp_drv_cfg.dev_addr = addr;
+
     esp_lcd_touch_config_t tp_cfg = {
         .x_max        = BOARD_P4_LCD_H_RES,   // 1024
         .y_max        = BOARD_P4_LCD_V_RES,   // 600
@@ -490,6 +513,7 @@ esp_err_t board_p4_touch_init(void)
         .int_gpio_num = BOARD_P4_TOUCH_INT,
         .levels   = { .reset = 0, .interrupt = 0 },
         .flags    = { .swap_xy = 0, .mirror_x = 0, .mirror_y = 0 },
+        .driver_data = &tp_drv_cfg,
     };
     ESP_RETURN_ON_ERROR(esp_lcd_touch_new_i2c_gt911(s_touch_io, &tp_cfg, &s_touch), TAG,
                         "gt911 new failed");
