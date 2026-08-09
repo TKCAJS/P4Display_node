@@ -395,7 +395,38 @@
     #define LV_DRAW_OPENGLES_TEXTURE_CACHE_COUNT 64
 #endif
 
-/** Draw using espressif PPA accelerator */
+/** Draw using espressif PPA accelerator.
+ *
+ * OFF deliberately — tried on the 1024x600 board 2026-08-09 and measured NO
+ * improvement (dashboard 64.3ms/frame with, 63.4ms without).
+ *
+ * Why it does nothing: lv_draw_ppa.c's image path was instrumented on hardware
+ * and accepted ZERO image tasks. THREE independent gates reject them, and the
+ * last one is fatal on BOTH boards:
+ *
+ *   1. scale_x/y must == 256. ui_scale.h gives every image on the 1024x600
+ *      build a 1.25x transform, so none pass. (The 800x480 build would.)
+ *   2. opa must be <= LV_OPA_MAX (253) — but lv_draw_image_dsc_init() sets
+ *      opa = LV_OPA_COVER (255), so NO fully opaque image passes. The FILL case
+ *      four lines above uses the opposite comparison, and the img unit ignores
+ *      dsc->opa entirely (fixed alphas), so this is an upstream LVGL 9.5.0 bug.
+ *   3. header.cf must be plain RGB565 or RGB888. 20 of the 23 images under
+ *      src/t89_ui/images are LV_COLOR_FORMAT_NATIVE_WITH_ALPHA (RGB565A8, cf
+ *      0x14). This is the fatal one: the alpha is load-bearing (they composite
+ *      over backgrounds), so it cannot be dropped, and re-cutting artwork at a
+ *      different SIZE would not change the format.
+ *
+ * So only opaque square-cornered fills are ever offloaded, which is not where
+ * the time goes. Do not retry this without first checking gates 2 and 3 against
+ * whatever LVGL version is in use.
+ *
+ * Turning it back on is not just this switch. It also needs
+ * LV_DRAW_BUF_ALIGN == CONFIG_CACHE_L2_CACHE_LINE_SIZE (64), a matching
+ * -DCONFIG_LV_DRAW_BUF_ALIGN=64 (LVGL is a PlatformIO lib here, so the Kconfig
+ * symbol its #error checks does not otherwise exist), and every draw buffer
+ * allocated with heap_caps_aligned_alloc(64, ...) in BOTH lvgl_glue.c files —
+ * PPA is a DMA master and its cache maintenance works in whole lines, so a
+ * buffer starting mid-line lets a writeback corrupt its neighbour. */
 #define LV_USE_PPA  0
 #if LV_USE_PPA
     #define LV_USE_PPA_IMG 0
