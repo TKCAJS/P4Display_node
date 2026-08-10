@@ -75,6 +75,10 @@ LV_FONT_DECLARE(ui_font_DSEG72);
 LV_FONT_DECLARE(ui_font_DSEG86);
 LV_FONT_DECLARE(ui_font_EXO2);
 LV_FONT_DECLARE(ui_font_EXO2_128);
+// 200 px, digits + N/-/? only — the Screen10 centre gear digit, nothing else.
+// Unlike the rest of this set it is NOT a 1.25x recut of a 4.3" font; there is
+// no 4.3" counterpart. See fonts/README.md.
+LV_FONT_DECLARE(ui_font_EXO256);
 LV_FONT_DECLARE(ui_font_Font1);
 LV_FONT_DECLARE(ui_font_inkfree40);
 LV_FONT_DECLARE(ui_font_inkfree402);

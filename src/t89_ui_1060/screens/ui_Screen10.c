@@ -284,13 +284,22 @@ void ui_Screen10_screen_init(void)
     lv_obj_set_size(ui_Screen10_gearnum, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_align(ui_Screen10_gearnum, LV_ALIGN_CENTER, 0, 0);
     lv_label_set_text(ui_Screen10_gearnum, "-");
+    lv_obj_set_style_radius(ui_Screen10_gearnum, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(ui_Screen10_gearnum, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_opa(ui_Screen10_gearnum, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui_Screen10_gearnum, &ui_font_EXO2_128, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(ui_Screen10_gearnum, &ui_font_EXO256, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_outline_color(ui_Screen10_gearnum, lv_color_hex(0xFA0808), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_outline_opa(ui_Screen10_gearnum, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_shadow_color(ui_Screen10_gearnum, lv_color_hex(0x16E524), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_shadow_opa(ui_Screen10_gearnum, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_shadow_width(ui_Screen10_gearnum, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_shadow_spread(ui_Screen10_gearnum, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_shadow_offset_x(ui_Screen10_gearnum, -2, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_shadow_offset_y(ui_Screen10_gearnum, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+
+
+
 
     // Shift bar, in the black above the arc — shrunk from Screen8's 44 px tall
     // / 6 px margin (50 px needed) to fit the 40 px gap left once the dial is
