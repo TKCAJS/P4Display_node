@@ -19,7 +19,7 @@
 #include "ui_scale.h"   /* 1.25x layout scale for the 1024x600 panel */
 #include <math.h>
 
-#define PANEL_H         480
+#define PANEL_H         510
 #define DIAL_SIZE       800                 // = panel width; radius is the half
 #define DIAL_R          (DIAL_SIZE / 2)
 // Screen8 uses +PANEL_H/2 (pivot on the bottom edge, 80 px gap above the
@@ -163,24 +163,7 @@ void ui_Screen10_screen_init(void)
     // ui_rpm_carousel_attach() has already put the view's name and the position
     // dots in the strip of black next to the nav button.
 
-    // Shift bar, in the black above the arc — shrunk from Screen8's 44 px tall
-    // / 6 px margin (50 px needed) to fit the 40 px gap left once the dial is
-    // pulled up. Dark until the redline.
-    dial_shiftbar = lv_label_create(ui_Screen10);
-    lv_label_set_text(dial_shiftbar, "SHIFT");
-    lv_obj_set_size(dial_shiftbar, 220, 34);
-    lv_obj_align(dial_shiftbar, LV_ALIGN_TOP_MID, 0, 3);
-    lv_obj_set_style_text_align(dial_shiftbar, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(dial_shiftbar, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_color(dial_shiftbar, lv_color_hex(0x6A3038), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_top(dial_shiftbar, 4, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_radius(dial_shiftbar, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_color(dial_shiftbar, lv_color_hex(0x2A1015), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(dial_shiftbar, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_border_color(dial_shiftbar, lv_color_hex(0x55202A), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_border_width(dial_shiftbar, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_shadow_color(dial_shiftbar, lv_color_hex(0xFF1020), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_shadow_width(dial_shiftbar, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+
 
     // Dial container: zero padding, so every child's coordinates are dial-local
     // and the centre is exactly (DIAL_R, DIAL_R). Aligned by its centre rather
@@ -197,7 +180,7 @@ void ui_Screen10_screen_init(void)
     // instrument rather than as marks floating on black.
     lv_obj_t * face = lv_obj_create(cont);
     lv_obj_set_size(face, DIAL_SIZE, DIAL_SIZE);
-    lv_obj_set_pos(face, 0, 0);
+    lv_obj_set_pos(face, 0, -30);
     lv_obj_remove_flag(face, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_radius(face, LV_RADIUS_CIRCLE, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_color(face, lv_color_hex(0x11151C), LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -225,7 +208,7 @@ void ui_Screen10_screen_init(void)
     // and Screen7, just stretched over the full width.
     lv_obj_t * scale = lv_scale_create(cont);
     lv_obj_set_size(scale, DIAL_SIZE, DIAL_SIZE);
-    lv_obj_set_pos(scale, 0, 0);
+    lv_obj_set_pos(scale, 0, -30);
     lv_scale_set_mode(scale, LV_SCALE_MODE_ROUND_INNER);
     lv_scale_set_range(scale, 0, RPM_GAUGE_MAX);
     lv_scale_set_total_tick_count(scale, 29);
@@ -260,12 +243,12 @@ void ui_Screen10_screen_init(void)
     // dial's face (the same pocket Screen8 leaves empty in its top corners),
     // now that the middle of the dial is spoken for by the gear number below.
     dial_readout = lv_label_create(ui_Screen10);
-    lv_obj_set_width(dial_readout, 220);
-    lv_obj_set_style_text_align(dial_readout, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_width(dial_readout, 250);
+    lv_obj_set_style_text_align(dial_readout, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(dial_readout, lv_color_hex(0xE8E8F0), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_font(dial_readout, &ui_font_DSEG60, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(dial_readout, "0");
-    lv_obj_align(dial_readout, LV_ALIGN_BOTTOM_LEFT, 24, -40);
+    lv_label_set_text(dial_readout, "00000");
+    lv_obj_align(dial_readout, LV_ALIGN_BOTTOM_MID, -200, -10);
 
     lv_obj_t * unit = lv_label_create(ui_Screen10);
     lv_label_set_text(unit, "RPM");
@@ -308,6 +291,27 @@ void ui_Screen10_screen_init(void)
     lv_obj_set_style_outline_opa(ui_Screen10_gearnum, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_shadow_color(ui_Screen10_gearnum, lv_color_hex(0x16E524), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_shadow_opa(ui_Screen10_gearnum, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    // Shift bar, in the black above the arc — shrunk from Screen8's 44 px tall
+    // / 6 px margin (50 px needed) to fit the 40 px gap left once the dial is
+    // pulled up. Dark until the redline.
+    dial_shiftbar = lv_label_create(ui_Screen10);
+    lv_label_set_text(dial_shiftbar, "SHIFT");
+    lv_obj_set_size(dial_shiftbar, 180, 34);
+    lv_obj_align(dial_shiftbar, LV_ALIGN_TOP_MID, 0, 50);
+    lv_obj_set_style_text_align(dial_shiftbar, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(dial_shiftbar, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(dial_shiftbar, lv_color_hex(0x6A3038), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_top(dial_shiftbar, 4, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_radius(dial_shiftbar, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(dial_shiftbar, lv_color_hex(0x2A1015), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_opa(dial_shiftbar, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_color(dial_shiftbar, lv_color_hex(0x55202A), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_width(dial_shiftbar, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_shadow_color(dial_shiftbar, lv_color_hex(0xFF1020), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_shadow_width(dial_shiftbar, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+
 
     needle_rpm  = 0.0f;
     needle_a10  = INT32_MIN;
