@@ -25,6 +25,7 @@ extern uint32_t LV_EVENT_GET_COMP_CHILD;
 #include "ui_comp_screen_title.h"
 #include "ui_comp_vertical_slider.h"
 #include "ui_comp_temp_gauge.h"
+#include "ui_comp_quadrant_gauge.h"
 
 #ifdef __cplusplus
 } /*extern "C"*/

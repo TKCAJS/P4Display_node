@@ -10,8 +10,12 @@ extern "C" void ui_pump_target_changed(int32_t targetC) {
     canSetPumpTarget((uint8_t)targetC);
 }
 
+// Engine-temp zone colours, positioned relative to the pump target: below it
+// the engine is still coming up to temperature, a little over is the pump
+// doing its job, well over is trouble.
+static const uint32_t ENGINE_ZONE_COLORS[4] = { 0x0A92D4, 0x33CC55, 0xFFB020, 0xFF2A2A };
+
 static unsigned long last_temp_update = 0;
-static unsigned long last_fuel_update = 0;
 static unsigned long last_rpm_update = 0;
 static unsigned long last_gear_update = 0;
 static uint8_t last_gear = GEAR_UNKNOWN;
@@ -92,6 +96,19 @@ void updateGauges() {
 
     CanSnapshot can = canGetSnapshot();
 
+    // The pump target is display-owned (Screen4 slider), not received over CAN,
+    // so the dash blip and zone bands have to track it even while the bus is
+    // quiet — above the validity gate, or they'd sit at the default (82) until
+    // a node powers up.
+    static int shown_target = INT_MIN;
+    int target = canGetPumpTarget();
+    if (target != shown_target) {
+        shown_target = target;
+        ui_quadrant_gauge_set_blip(&ui_engine_quadrant, target);
+        ui_quadrant_gauge_set_zones(&ui_engine_quadrant, target - 10, target + 4, target + 12,
+                                    ENGINE_ZONE_COLORS);
+    }
+
     if (!can.valid) {
         return;
     }
@@ -104,15 +121,14 @@ void updateGauges() {
 
         static int shown_engine = INT_MIN;
         if (step_unit(can.engineTemp, &shown_engine)) {
-            lv_bar_set_value(ui_gaugetemp_eng, shown_engine, LV_ANIM_OFF);
             lv_arc_set_value(ui_Screen4_engine_arc, shown_engine);
             snprintf(buf, sizeof(buf), "%d", shown_engine);
             lv_label_set_text(ui_Screen4_engine_label, buf);
+            ui_quadrant_gauge_set_value(&ui_engine_quadrant, shown_engine);
         }
 
         static int shown_radiator = INT_MIN;
         if (step_unit(can.radiatorTemp, &shown_radiator)) {
-            lv_bar_set_value(ui_gaugetemp, shown_radiator, LV_ANIM_OFF);
             lv_bar_set_value(ui_Screen4_temp_gauge, shown_radiator, LV_ANIM_OFF);
             lv_arc_set_value(ui_Screen4_radiator_arc, shown_radiator);
             snprintf(buf, sizeof(buf), "%d", shown_radiator);
@@ -121,7 +137,6 @@ void updateGauges() {
 
         static int shown_radout = INT_MIN;
         if (step_unit(can.radOutTemp, &shown_radout)) {
-            lv_bar_set_value(ui_gaugetemp_radout, shown_radout, LV_ANIM_OFF);
             lv_arc_set_value(ui_Screen4_radout_arc, shown_radout);
             snprintf(buf, sizeof(buf), "%d", shown_radout);
             lv_label_set_text(ui_Screen4_radout_label, buf);
@@ -132,21 +147,14 @@ void updateGauges() {
             lv_arc_set_value(ui_Screen4_pump_arc, shown_pump_duty);
             snprintf(buf, sizeof(buf), "%d", shown_pump_duty);
             lv_label_set_text(ui_Screen4_pump_label, buf);
+            ui_quadrant_gauge_set_value(&ui_pump_quadrant, shown_pump_duty);
         }
         last_temp_update = now;
     }
 
-    // Update fuel gauge (fuel tank 1) with exponential smoothing for slosh damping
-    if (now - last_fuel_update >= FUEL_UPDATE_MS) {
-        static float smoothed_fuel = -1.0f;
-        if (smoothed_fuel < 0) {
-            smoothed_fuel = can.fuel1;
-        } else {
-            smoothed_fuel = smoothed_fuel * 0.75f + can.fuel1 * 0.25f;
-        }
-        lv_bar_set_value(ui_gaugefuel1, (int)smoothed_fuel, LV_ANIM_OFF);
-        last_fuel_update = now;
-    }
+    // Fuel (can.fuel1) has no widget on any screen right now — the main-screen
+    // bar it drove was removed pending a replacement. The CAN field is still
+    // parsed in DisplayCan.h, so re-wiring is just a setter here.
 
     // Update RPM gauge
     if (now - last_rpm_update >= RPM_UPDATE_MS) {

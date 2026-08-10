@@ -18,10 +18,6 @@ extern lv_obj_t * ui_Container1;
 //extern lv_obj_t * ui_scale3;
 extern lv_obj_t * ui_gaugerpm;
 extern lv_obj_t * ui_headerimg;
-extern lv_obj_t * ui_gaugefuel;
-extern lv_obj_t * ui_gaugetemp_eng;
-extern lv_obj_t * ui_gaugetemp;
-extern lv_obj_t * ui_gaugetemp_radout;
 extern lv_obj_t * ui_rpmbottom;
 extern lv_obj_t * ui_rpmtop;
 extern lv_obj_t * ui_Image7;
@@ -41,13 +37,9 @@ extern lv_obj_t * ui_Button4;
 extern lv_obj_t * ui_Button5;
 extern lv_obj_t * ui_Button6;
 extern lv_obj_t * ui_Button7;
-extern lv_obj_t * ui_gaugefuel1;
-extern lv_obj_t * ui_scalefuel1;
-extern lv_obj_t * ui_scaletemp_eng;
-extern lv_obj_t * ui_scaletemp;
-extern lv_obj_t * ui_scaletemp_radout;
 extern lv_obj_t * ui_menubutton;
-//extern lv_obj_t * ui_menubutton1;
+extern ui_quadrant_gauge_t ui_engine_quadrant;
+extern ui_quadrant_gauge_t ui_pump_quadrant;
 
 
 // CUSTOM VARIABLES
