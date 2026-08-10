@@ -47,6 +47,7 @@ void ui_init(void)
     ui_Screen7_screen_init();
     ui_Screen8_screen_init();
     ui_Screen9_screen_init();
+    ui_Screen10_screen_init();
     ui____initial_actions0 = lv_obj_create(NULL);
 
     lv_disp_load_scr(ui_Screen1);
@@ -63,6 +64,7 @@ void ui_destroy(void)
     ui_Screen7_screen_destroy();
     ui_Screen8_screen_destroy();
     ui_Screen9_screen_destroy();
+    ui_Screen10_screen_destroy();
 }
 
 // Event callbacks
@@ -98,10 +100,10 @@ void ui_event_settingsbutton_to_screen6(lv_event_t * e)
 
 // RPM carousel
 //
-// The three rev counters are one menu entry ("RPM ALT" -> Screen6) and are
-// otherwise reached by swiping: left for the next view, right for the previous,
-// wrapping at both ends. This is the only screen change on the node that is not
-// a button press.
+// The rev counters are one menu entry ("RPM ALT" -> Screen6) and are otherwise
+// reached by swiping: left for the next view, right for the previous, wrapping
+// at both ends. This is the only screen change on the node that is not a
+// button press.
 //
 // LVGL walks a gesture up the parents while they have LV_OBJ_FLAG_GESTURE_BUBBLE
 // (every object gets it except screens, which have no parent), so a handler on
@@ -128,6 +130,7 @@ static const rpm_view_t rpm_views[] = {
     { &ui_Screen7, ui_Screen7_screen_init, "RPM 2" },
     { &ui_Screen8, ui_Screen8_screen_init, "RPM 3" },
     { &ui_Screen9, ui_Screen9_screen_init, "RPM 4" },
+    { &ui_Screen10, ui_Screen10_screen_init, "RPM 5" },
 };
 #define RPM_VIEW_CNT (sizeof(rpm_views) / sizeof(rpm_views[0]))
 

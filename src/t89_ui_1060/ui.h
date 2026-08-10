@@ -37,6 +37,7 @@ extern "C" {
 #include "screens/ui_Screen7.h"
 #include "screens/ui_Screen8.h"
 #include "screens/ui_Screen9.h"
+#include "screens/ui_Screen10.h"
 
 ///////////////////// VARIABLES ////////////////////
 

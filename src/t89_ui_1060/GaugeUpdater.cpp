@@ -165,6 +165,7 @@ void updateGauges() {
         ui_Screen7_set_rpm(rpmgaugevalue);
         ui_Screen8_set_rpm(rpmgaugevalue);
         ui_Screen9_set_rpm(rpmgaugevalue);
+        ui_Screen10_set_rpm(rpmgaugevalue);
 
         static uint8_t rpm_color_state = 0; // 0=blue, 1=purple, 2=red
         uint8_t new_state = (rpmgaugevalue >= 12000) ? 2 : (rpmgaugevalue >= 10000) ? 1 : 0;
@@ -194,17 +195,23 @@ void updateGauges() {
         uint8_t stackTarget = can.stackTarget;
 
         if (gear != last_gear) {
+            const char * text;
+            char gearStr[2];
             if (gear == GEAR_NEUTRAL) {
-                lv_label_set_text(ui_gearnum, "N");
+                text = "N";
             } else if (gear >= GEAR_1 && gear <= GEAR_6) {
-                char gearStr[2];
                 snprintf(gearStr, sizeof(gearStr), "%d", gear);
-                lv_label_set_text(ui_gearnum, gearStr);
+                text = gearStr;
             } else if (gear == GEAR_BETWEEN) {
-                lv_label_set_text(ui_gearnum, "-");
+                text = "-";
             } else {
-                lv_label_set_text(ui_gearnum, "?");
+                text = "?";
             }
+            lv_label_set_text(ui_gearnum, text);
+            // Screen10's big centre gear digit — same text, always updated
+            // regardless of which screen is on-panel (cheap: it's a label,
+            // not a full-dial repaint like the RPM needles above).
+            lv_label_set_text(ui_Screen10_gearnum, text);
             last_gear = gear;
         }
 
