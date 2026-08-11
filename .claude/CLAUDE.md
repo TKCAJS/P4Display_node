@@ -27,5 +27,26 @@ missing.
 ## Hardware
 
 Never flash without being asked. `t89_ui` is the 4.3" test-rig board, `t89_ui_1060`
-the 7" car display — always pass `-e`, since the default env is `t89_ui` and
-flashing the wrong one puts the wrong panel and touch pin map on the board.
+and `t89_ui_1060_2` the 7" car display — always pass `-e`, since the default env
+is `t89_ui` and flashing the wrong one puts the wrong panel and touch pin map on
+the board.
+
+## UI trees
+
+Three, and they are **separate projects** — do not try to keep them in sync, and
+do not copy a screen file from one to another expecting it to work.
+
+| tree | canvas | coordinates |
+|---|---|---|
+| `src/t89_ui` | 800x480 (4.3") | real device px |
+| `src/t89_ui_1060` | 1000x600 inside a 1024x600 panel | 800x480 design units, scaled 1.25x at run time by `ui_scale.h` |
+| `src/t89_ui_1060_2` | **1024x600** | **real device px — no shim** |
+
+`t89_ui_1060_2` is where 7" work happens from now on. It began as a copy of
+`t89_ui_1060` with the `ui_scale.h` macro shim flattened away, so a number in
+the source is that many pixels on the glass. `t89_ui_1060` is kept only as the
+reference the flatten was derived from.
+
+Its images and fonts are 1.25x recuts carrying the **original symbol names**, so
+`ui_font_DSEG20` is really 25 px. `tools/recut_images.py` still reads
+`src/t89_ui/images` as its source artwork.
