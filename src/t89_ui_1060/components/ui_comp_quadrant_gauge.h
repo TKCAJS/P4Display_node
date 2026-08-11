@@ -41,6 +41,13 @@ extern "C" {
 #define UI_QUAD_GAUGE_PIVOT_X   44      // pivot, in from the side edge
 #define UI_QUAD_GAUGE_PIVOT_Y   44      // pivot, up from the bottom edge
 #define UI_QUAD_GAUGE_ARC_W     16      // tick/track line width
+// Radial gap between a major tick's inner end and its label. Must exceed
+// ARC_W before any gap appears at all: lv_scale derives the label radius from
+// (radius_edge - major_len) but starts the tick ARC_W further in, so the first
+// ARC_W of this only closes that discrepancy. Visible gap works out as
+// pad_radial + 15 - ARC_W - (half the label's radial extent), all in device px
+// — the 15 is lv_scale's own LV_SCALE_DEFAULT_LABEL_GAP, which is NOT scaled.
+#define UI_QUAD_GAUGE_LABEL_PAD 25
 #define UI_QUAD_GAUGE_HUB_D     46      // pivot hub diameter
 #define UI_QUAD_GAUGE_BLIP_D    16
 #define UI_QUAD_GAUGE_MINORS_PER_MAJOR  2   // fixed subdivision — 1 minor tick between majors

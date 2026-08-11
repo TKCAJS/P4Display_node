@@ -125,7 +125,7 @@ ui_quadrant_gauge_t ui_quadrant_gauge_create(lv_obj_t * parent, bool mirror,
     lv_obj_set_style_length(g.scale, 14, LV_PART_INDICATOR | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(g.scale, lv_color_hex(UI_QUAD_GAUGE_C_LABEL), LV_PART_INDICATOR | LV_STATE_DEFAULT);
     lv_obj_set_style_text_font(g.scale, &lv_font_montserrat_20, LV_PART_INDICATOR | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_radial(g.scale, 8, LV_PART_INDICATOR | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_radial(g.scale, UI_QUAD_GAUGE_LABEL_PAD, LV_PART_INDICATOR | LV_STATE_DEFAULT);
 
     lv_obj_set_style_line_color(g.scale, lv_color_hex(UI_QUAD_GAUGE_C_MINOR), LV_PART_ITEMS | LV_STATE_DEFAULT);
     lv_obj_set_style_line_width(g.scale, 2, LV_PART_ITEMS | LV_STATE_DEFAULT);
