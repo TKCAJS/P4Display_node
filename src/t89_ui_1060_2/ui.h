@@ -64,6 +64,10 @@ LV_IMG_DECLARE(ui_img_10_png);    // assets/10.png
 LV_IMG_DECLARE(ui_img_1878767743);    // assets/CAR (1).png
 extern const lv_image_dsc_t clutch;    // Clutch plate image
 extern const lv_image_dsc_t pot_ver_knob;    // Vertical potentiometer knob
+// Rev-counter needles in the three zone colours, from tools/make_needles.py
+extern const lv_image_dsc_t needle_lance_silver, needle_lance_amber, needle_lance_red;
+extern const lv_image_dsc_t needle_dagger_silver, needle_dagger_amber, needle_dagger_red;
+extern const lv_image_dsc_t needle_skeleton_silver, needle_skeleton_amber, needle_skeleton_red;
 extern const lv_image_dsc_t fancypointer;    // Antique gauge needle, boss at (24, 26)
 
 // FONTS

@@ -7,16 +7,6 @@
 
 static inline float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
-// a = 0..32
-static inline uint16_t blend565(uint16_t bg, uint16_t fg, uint32_t a)
-{
-    const uint32_t m = 0x07E0F81F;
-    const uint32_t b = (bg | ((uint32_t)bg << 16)) & m;
-    const uint32_t f = (fg | ((uint32_t)fg << 16)) & m;
-    const uint32_t r = (b + (((f - b) * a) >> 5)) & m;
-    return (uint16_t)(r | (r >> 16));
-}
-
 // Premultiplied c over bg.
 static inline uint16_t over565(uint16_t bg, uint32_t c)
 {
@@ -104,32 +94,6 @@ static inline float uncovered(const needle_mount_t * m, int x, int y, float dx, 
         }
     }
     return v;
-}
-
-void needle_draw_line(uint16_t * fb, int w, int h, const needle_mount_t * m,
-                      const needle_line_t * line, float angle, uint16_t color,
-                      needle_spans_t * out)
-{
-    const float ux = cosf(angle), uy = sinf(angle);
-    const float reach = line->half_width + 0.5f;    // furthest any coverage extends
-    const box_t box = { line->r0 - reach, line->r1 + reach, -reach, reach };
-    box_spans(w, h, m, ux, uy, &box, out);
-
-    for(int y = out->y0; y <= out->y1; y++) {
-        const float dy = (float)y - m->cy;
-        uint16_t * px = fb + (int32_t)y * w;
-        for(int x = out->x0[y]; x <= out->x1[y]; x++) {
-            const float dx = (float)x - m->cx;
-            const float t  = dx * ux + dy * uy;
-            const float p  = dy * ux - dx * uy;
-            const float past = t > line->r1 ? t - line->r1 : t < line->r0 ? line->r0 - t : 0.0f;
-            const float dist = past > 0.0f ? sqrtf(past * past + p * p) : fabsf(p);
-            const float cov  = clamp01(reach - dist);
-            if(cov <= 0.0f) continue;
-            px[x] = blend565(px[x], color,
-                             (uint32_t)(cov * uncovered(m, x, y, dx, dy, px[x]) * 32.0f + 0.5f));
-        }
-    }
 }
 
 // First and one-past-last picture column of slice i.

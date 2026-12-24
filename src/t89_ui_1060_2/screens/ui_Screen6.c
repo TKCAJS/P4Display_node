@@ -20,17 +20,15 @@
 #define RPM_AMBER       RPM_GAUGE_AMBER
 #define RPM_REDLINE     RPM_GAUGE_REDLINE
 
-#define NEEDLE_LEN      180                 // pivot -> tip, stops just inside the ticks
-#define NEEDLE_TAIL     42                  // counterweight behind the pivot
-#define NEEDLE_WIDTH    7
-
 #define HUB_SIZE        66                  // even, so it centres exactly on the pivot
 
 // Drawn by needle_fb.c. The dial is centred on the 1024x600 panel.
 const needle_fb_dial_t ui_Screen6_dial = {
     .screen = &ui_Screen6,
     .mount = { .cx = 511.5f, .cy = 299.5f, .hub_r = HUB_SIZE / 2 },
-    .line = { .r0 = -NEEDLE_TAIL, .r1 = NEEDLE_LEN, .half_width = NEEDLE_WIDTH / 2.0f },
+    .image   = { &needle_lance_silver, &needle_lance_amber, &needle_lance_red },
+    .pivot_x = 70,              // as printed by tools/make_needles.py
+    .pivot_y = 17,
     .rot_deg   = GAUGE_ROT_DEG,
     .sweep_deg = GAUGE_SWEEP_DEG,
 };

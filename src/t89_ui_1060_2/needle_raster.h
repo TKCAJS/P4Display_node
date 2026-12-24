@@ -27,12 +27,6 @@ typedef struct {
     needle_rect_t keys[NEEDLE_MAX_KEYS];
 } needle_mount_t;
 
-// A plain bar with rounded ends. r0 is negative for a tail behind the pivot.
-typedef struct {
-    float r0, r1;
-    float half_width;
-} needle_line_t;
-
 // A picture of a needle pointing right. Pixels are premultiplied 0xAARRGGBB;
 // the pivot is in its pixel coordinates and may lie outside it. row0/row1 are
 // the rows in use in each of NEEDLE_SLICES equal lengths of it, from
@@ -57,9 +51,6 @@ void needle_sprite_measure(needle_sprite_t * s);
 // Blend a needle over `fb` (w * h pixels, h <= NEEDLE_MAX_ROWS), which must
 // hold the finished dial without one. `angle` is in radians, clockwise from
 // 3 o'clock. Fills `out` with what was touched.
-void needle_draw_line(uint16_t * fb, int w, int h, const needle_mount_t * m,
-                      const needle_line_t * line, float angle, uint16_t color,
-                      needle_spans_t * out);
 void needle_draw_sprite(uint16_t * fb, int w, int h, const needle_mount_t * m,
                         const needle_sprite_t * sprite, float angle,
                         needle_spans_t * out);

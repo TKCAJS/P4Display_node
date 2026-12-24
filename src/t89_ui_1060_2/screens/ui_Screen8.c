@@ -21,16 +21,15 @@
 #define DIAL_ROT_DEG    180                 // 0 RPM at 9 o'clock ...
 #define DIAL_SWEEP_DEG  180                 // ... sweeping clockwise to 3 o'clock
 
-#define NEEDLE_LEN      310                 // pivot -> tip, stops inside the labels
-#define NEEDLE_WIDTH    10
-
 #define HUB_SIZE        150
 
 // Drawn by needle_fb.c over the finished picture.
 const needle_fb_dial_t ui_Screen8_dial = {
     .screen = &ui_Screen8,
     .mount = { .cx = DIAL_R - 0.5f, .cy = PANEL_H - 0.5f, .hub_r = HUB_SIZE / 2 },
-    .line = { .r0 = 0, .r1 = NEEDLE_LEN, .half_width = NEEDLE_WIDTH / 2.0f },
+    .image   = { &needle_dagger_silver, &needle_dagger_amber, &needle_dagger_red },
+    .pivot_x = -66,              // as printed by tools/make_needles.py
+    .pivot_y = 21,
     .rot_deg   = DIAL_ROT_DEG,
     .sweep_deg = DIAL_SWEEP_DEG,
 };

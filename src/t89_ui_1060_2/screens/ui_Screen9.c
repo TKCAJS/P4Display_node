@@ -38,7 +38,7 @@
 const needle_fb_dial_t ui_Screen9_dial = {
     .screen = &ui_Screen9,
     .mount = { .cx = DIAL_R - 0.5f, .cy = PANEL_H - 0.5f, .hub_r = HUB_SIZE / 2 },
-    .image   = &fancypointer,
+    .image   = { &fancypointer, &fancypointer, &fancypointer },
     .pivot_x = POINTER_PIVOT_X,
     .pivot_y = POINTER_PIVOT_Y,
     .rot_deg   = DIAL_ROT_DEG,
