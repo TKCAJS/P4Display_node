@@ -2,15 +2,14 @@
 //
 // The dial is a full 800x800 circle whose centre is pushed down to the bottom
 // edge of the 800x480 panel, so exactly its top half is on screen and the sweep
-// runs corner to corner. Same widget budget as Screen6 — lv_scale for the dial,
-// an lv_line for the needle — plus a shift bar in the black above the arc.
+// runs corner to corner. LVGL draws everything here except the needle, which
+// needle_fb.c puts on top in step with the panel.
 //
 // Nothing here rotates or fades an object: transforms and opacity on a parent
 // make LVGL render through a draw layer, and there is no room in the 64 KB pool
 // for an 800x800 one.
 
 #include "ui.h"
-#include <math.h>
 
 #define PANEL_H         600
 #define DIAL_SIZE       1024                // = panel width; radius is the half
@@ -25,24 +24,31 @@
 #define NEEDLE_LEN      310                 // pivot -> tip, stops inside the labels
 #define NEEDLE_WIDTH    10
 
-#define DEG2RAD         0.017453292f
+#define HUB_SIZE        150
+
+// Drawn by needle_fb.c over the finished picture. It starts at the hub's edge,
+// so the hub needs no repainting over it.
+const needle_fb_dial_t ui_Screen8_dial = {
+    .shape = {
+        .cx = DIAL_R - 0.5f,
+        .cy = PANEL_H - 0.5f,
+        .r0 = HUB_SIZE / 2,
+        .r1 = NEEDLE_LEN,
+        .half_width = NEEDLE_WIDTH / 2.0f,
+    },
+    .rot_deg   = DIAL_ROT_DEG,
+    .sweep_deg = DIAL_SWEEP_DEG,
+};
 
 lv_obj_t * ui_Screen8;
 lv_obj_t * ui_Screen8_dashboardbutton = NULL;
 lv_obj_t * ui_Screen8_menubutton = NULL;
 
-static lv_obj_t * dial_needle   = NULL;
 static lv_obj_t * dial_readout  = NULL;
 static lv_obj_t * dial_shiftbar = NULL;
 
-// lv_line keeps the pointer it is given rather than copying, so this must
-// outlive every set_points() call.
-static lv_point_precise_t needle_points[2];
-
 // Dial state, all reset by ui_Screen8_screen_init().
-static float   needle_rpm   = 0.0f;         // smoothed, trails the raw value
-static int32_t needle_a10   = INT32_MIN;    // last drawn angle, tenths of a degree
-static int32_t needle_zone  = -1;           // 0 = silver, 1 = amber, 2 = red
+static int32_t rpm_zone     = -1;           // 0 = silver, 1 = amber, 2 = red
 static int32_t shown_rpm    = INT32_MIN;
 static bool    shift_lit    = false;
 
@@ -61,56 +67,17 @@ static lv_color_t zone_color(int32_t zone)
            : lv_color_hex(0xE8E8F0);
 }
 
-// Point the needle at `rpm`, re-basing it on its own bounding box before
-// placing it — see the long note in ui_Screen6.c: anchoring the line to the dial
-// instead invalidates the whole 800x800 circle on every move.
-static void needle_point_at(float rpm)
-{
-    const float a  = (DIAL_ROT_DEG + DIAL_SWEEP_DEG * rpm / RPM_GAUGE_MAX) * DEG2RAD;
-
-    const int32_t tip_x = DIAL_R + (int32_t)lroundf(cosf(a) * NEEDLE_LEN);
-    const int32_t tip_y = DIAL_R + (int32_t)lroundf(sinf(a) * NEEDLE_LEN);
-
-    const int32_t min_x = LV_MIN(tip_x, DIAL_R);
-    const int32_t min_y = LV_MIN(tip_y, DIAL_R);
-
-    // lv_line_set_points() keeps the caller's array instead of copying it, so
-    // the points are written relative to the line's own bounding box. See the
-    // matching note in ui_Screen6.c.
-    needle_points[0].x = DIAL_R - min_x;
-    needle_points[0].y = DIAL_R - min_y;
-    needle_points[1].x = tip_x  - min_x;
-    needle_points[1].y = tip_y  - min_y;
-
-    lv_line_set_points(dial_needle, needle_points, 2);
-    lv_obj_set_pos(dial_needle, min_x, min_y);
-}
-
 void ui_Screen8_set_rpm(uint16_t rpm)
 {
     // Screen8 is built once at boot but only one screen is ever on the panel;
-    // repainting a needle nobody can see just burns framebuffer bandwidth.
-    if(dial_needle == NULL || lv_screen_active() != ui_Screen8) return;
+    // repainting a readout nobody can see just burns framebuffer bandwidth.
+    if(dial_readout == NULL || lv_screen_active() != ui_Screen8) return;
 
     if(rpm > RPM_GAUGE_MAX) rpm = RPM_GAUGE_MAX;
 
-    // Needle inertia: a first-order lag, so the needle sweeps into place rather
-    // than snapping between samples. At the 30 ms call rate this is ~110 ms.
-    needle_rpm += ((float)rpm - needle_rpm) * 0.25f;
-    if(fabsf((float)rpm - needle_rpm) < 5.0f) needle_rpm = (float)rpm;
-
-    // Skip the redraw entirely once the needle has settled: below a tenth of a
-    // degree the line lands on the same pixels anyway.
-    const int32_t a10 = (int32_t)lroundf(needle_rpm * (DIAL_SWEEP_DEG * 10.0f) / RPM_GAUGE_MAX);
-    if(a10 != needle_a10) {
-        needle_a10 = a10;
-        needle_point_at(needle_rpm);
-    }
-
     const int32_t zone = (rpm >= RPM_GAUGE_REDLINE) ? 2 : (rpm >= RPM_GAUGE_AMBER) ? 1 : 0;
-    if(zone != needle_zone) {
-        needle_zone = zone;
-        lv_obj_set_style_line_color(dial_needle, zone_color(zone), LV_PART_MAIN | LV_STATE_DEFAULT);
+    if(zone != rpm_zone) {
+        rpm_zone = zone;
         lv_obj_set_style_text_color(dial_readout, zone_color(zone), LV_PART_MAIN | LV_STATE_DEFAULT);
     }
 
@@ -263,16 +230,9 @@ void ui_Screen8_screen_init(void)
     lv_obj_set_style_text_font(unit, &lv_font_montserrat_24, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_align(unit, LV_ALIGN_CENTER, 0, -106);
 
-    // Needle, then the hub over the pivot: creation order is z-order, so the
-    // needle passes over the readout and the hub covers the needle's root.
-    dial_needle = lv_line_create(cont);
-    lv_obj_set_style_line_width(dial_needle, NEEDLE_WIDTH, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_line_color(dial_needle, lv_color_hex(0xE8E8F0), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_line_rounded(dial_needle, true, LV_PART_MAIN | LV_STATE_DEFAULT);
-
     // Hub, half of it below the bottom edge of the panel.
     lv_obj_t * hub = lv_obj_create(cont);
-    lv_obj_set_size(hub, 150, 150);
+    lv_obj_set_size(hub, HUB_SIZE, HUB_SIZE);
     lv_obj_align(hub, LV_ALIGN_CENTER, 0, 0);
     lv_obj_remove_flag(hub, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_radius(hub, LV_RADIUS_CIRCLE, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -282,12 +242,9 @@ void ui_Screen8_screen_init(void)
     lv_obj_set_style_border_color(hub, lv_color_hex(0x1A1D24), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(hub, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    needle_rpm  = 0.0f;
-    needle_a10  = INT32_MIN;
-    needle_zone = -1;
-    shown_rpm   = INT32_MIN;
-    shift_lit   = false;
-    needle_point_at(0.0f);
+    rpm_zone  = -1;
+    shown_rpm = INT32_MIN;
+    shift_lit = false;
 }
 
 void ui_Screen8_screen_destroy(void)
@@ -296,7 +253,6 @@ void ui_Screen8_screen_destroy(void)
     ui_Screen8 = NULL;
     ui_Screen8_dashboardbutton = NULL;
     ui_Screen8_menubutton = NULL;
-    dial_needle   = NULL;
     dial_readout  = NULL;
     dial_shiftbar = NULL;
 }

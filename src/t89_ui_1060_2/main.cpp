@@ -26,6 +26,7 @@
 #include "lvgl_glue.h"
 #include "ui.h"
 #include "GaugeUpdater.h"
+#include "needle_fb.h"
 #include "SDLogger.h"
 #include "PitServer.h"
 
@@ -70,6 +71,7 @@ void setup(void) {
 
     if (lvgl_glue_lock(0)) {
         ui_init();
+        if (!needle_fb_init()) Serial.println("[T89-P4] needle_fb_init FAILED - Screen8 has no needle");
         lvgl_glue_unlock();
     }
 
@@ -88,6 +90,10 @@ void loop(void) {
     canUpdate();
     sdLoggerUpdate();
     pitServerService();
+
+    // Ahead of the LVGL lock, so a slow repaint does not hold up the needle.
+    const CanSnapshot can = canGetSnapshot();
+    if (can.valid) needle_fb_set_target(can.rpm);
 
     static lv_obj_t* pitLabel = nullptr;
     if (lvgl_glue_lock(0)) {

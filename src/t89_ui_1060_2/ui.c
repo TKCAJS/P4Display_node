@@ -5,6 +5,7 @@
 
 #include "ui.h"
 #include "ui_helpers.h"
+#include "ui_needle.h"
 
 ///////////////////// VARIABLES ////////////////////
 
@@ -47,6 +48,7 @@ void ui_init(void)
     ui_Screen8_screen_init();
     ui_Screen9_screen_init();
     ui_Screen10_screen_init();
+    ui_needle_init();
     ui____initial_actions0 = lv_obj_create(NULL);
 
     lv_disp_load_scr(ui_Screen1);

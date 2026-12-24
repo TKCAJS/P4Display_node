@@ -57,7 +57,6 @@ static lv_obj_t * dial_pointer = NULL;
 static lv_obj_t * dial_readout = NULL;
 
 // Dial state, all reset by ui_Screen9_screen_init().
-static float   needle_rpm = 0.0f;       // smoothed, trails the raw value
 static int32_t needle_deg = INT32_MIN;  // last drawn angle, whole degrees
 static int32_t shown_rpm  = INT32_MIN;
 
@@ -69,6 +68,19 @@ static lv_style_t style_redline_minor;
 // major_tick_every 4, the same scale as the other three rev counters.
 static const char * tick_labels[] = {"0", "2", "4", "6", "8", "10", "12", "14", NULL};
 
+void ui_Screen9_move_needle(float rpm)
+{
+    // A whole degree is ~5 px at the tip. Finer than that is below what the
+    // rotation can resolve anyway, and every step costs a full transform of the
+    // pointer's bounding box.
+    const int32_t deg = DIAL_ROT_DEG +
+                        (int32_t)lroundf(rpm * (float)DIAL_SWEEP_DEG / RPM_GAUGE_MAX);
+    if(deg != needle_deg) {
+        needle_deg = deg;
+        lv_image_set_rotation(dial_pointer, deg * 10);   // LVGL angles are 0.1 deg
+    }
+}
+
 void ui_Screen9_set_rpm(uint16_t rpm)
 {
     // Screen9 is built once at boot but only one screen is ever on the panel;
@@ -77,21 +89,6 @@ void ui_Screen9_set_rpm(uint16_t rpm)
     if(dial_pointer == NULL || lv_screen_active() != ui_Screen9) return;
 
     if(rpm > RPM_GAUGE_MAX) rpm = RPM_GAUGE_MAX;
-
-    // Needle inertia: a first-order lag, so the pointer swings into place rather
-    // than snapping between samples. At the 30 ms call rate this is ~110 ms.
-    needle_rpm += ((float)rpm - needle_rpm) * 0.25f;
-    if(fabsf((float)rpm - needle_rpm) < 5.0f) needle_rpm = (float)rpm;
-
-    // A whole degree is ~5 px at the tip. Finer than that is below what the
-    // rotation can resolve anyway, and every step costs a full transform of the
-    // pointer's bounding box.
-    const int32_t deg = DIAL_ROT_DEG +
-                        (int32_t)lroundf(needle_rpm * (float)DIAL_SWEEP_DEG / RPM_GAUGE_MAX);
-    if(deg != needle_deg) {
-        needle_deg = deg;
-        lv_image_set_rotation(dial_pointer, deg * 10);   // LVGL angles are 0.1 deg
-    }
 
     // Quantised to 100 RPM so the plate is not re-lettered on every frame.
     const int32_t rounded = ((int32_t)rpm + 50) / 100 * 100;
@@ -241,7 +238,6 @@ void ui_Screen9_screen_init(void)
     lv_obj_set_style_border_color(hub, lv_color_hex(0x3A2E14), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(hub, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    needle_rpm = 0.0f;
     needle_deg = INT32_MIN;
     shown_rpm  = INT32_MIN;
     lv_image_set_rotation(dial_pointer, DIAL_ROT_DEG * 10);

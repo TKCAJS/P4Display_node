@@ -1,6 +1,9 @@
 #include "GaugeUpdater.h"
 #include <climits>
 #include <cmath>
+#include "lvgl_glue.h"
+#include "needle_fb.h"
+#include "ui_needle.h"
 #include "screens/ui_Screen4.h"
 #include "screens/ui_Screen5.h"
 
@@ -76,8 +79,44 @@ static void updateLEDFlash(uint16_t rpmValue) {
     }
 }
 
+// 1..10, or 0 for none of them.
+static int screenNumber(const lv_obj_t* scr) {
+    lv_obj_t* const screens[] = { ui_Screen1, ui_Screen2, ui_Screen3, ui_Screen4, ui_Screen5,
+                                  ui_Screen6, ui_Screen7, ui_Screen8, ui_Screen9, ui_Screen10 };
+    for (int i = 0; i < 10; i++) if (screens[i] == scr) return i + 1;
+    return 0;
+}
+
+// Frame timing, every 2 s and at each screen change so a line covers one screen
+// only. [LVGL] work = render + flush. [NEEDLE] is the direct needle: work is
+// all it does per frame, late = frames that missed a panel refresh (~16 ms).
+static void logFrameTiming(unsigned long now) {
+    static unsigned long last = 0;
+    static const lv_obj_t* shown = nullptr;
+    const lv_obj_t* scr = lv_screen_active();
+    if (scr == shown && now - last < 2000) return;
+
+    lvgl_frame_stats_t fs;
+    lvgl_glue_take_frame_stats(&fs);
+    needle_fb_stats_t ns;
+    needle_fb_take_stats(&ns);
+    const int n = screenNumber(shown);
+    const unsigned ms = (unsigned)(now - last);
+    Serial.printf("[LVGL] scr=%d ms=%u n=%u slow=%u workAvg=%u workMax=%u flushAvg=%u maxGap=%u\n",
+                  n, ms, (unsigned)fs.frames, (unsigned)fs.slow, (unsigned)fs.work_avg_us,
+                  (unsigned)fs.work_max_us, (unsigned)fs.flush_avg_us, (unsigned)fs.gap_max_us);
+    if (ns.frames) {
+        Serial.printf("[NEEDLE] scr=%d ms=%u n=%u late=%u workAvg=%u workMax=%u maxGap=%u\n",
+                      n, ms, (unsigned)ns.frames, (unsigned)ns.late, (unsigned)ns.work_avg_us,
+                      (unsigned)ns.work_max_us, (unsigned)ns.gap_max_us);
+    }
+    shown = scr;
+    last  = now;
+}
+
 void updateGauges() {
     unsigned long now = millis();
+    logFrameTiming(now);
 
     static unsigned long lastHb = 0;
     if (now - lastHb >= 2000) {
@@ -156,7 +195,11 @@ void updateGauges() {
     // bar it drove was removed pending a replacement. The CAN field is still
     // parsed in DisplayCan.h, so re-wiring is just a setter here.
 
-    // Update RPM gauge
+    // Dial needles: hand over every reading; ui_needle.c moves the needle once
+    // per display refresh.
+    ui_needle_set_target(can.rpm);
+
+    // Update RPM bars, readouts and shift lights
     if (now - last_rpm_update >= RPM_UPDATE_MS) {
         uint16_t rpmgaugevalue = can.rpm;
 

@@ -40,7 +40,6 @@ static lv_obj_t * gauge_shiftled = NULL;
 static lv_point_precise_t needle_points[2];
 
 // Needle state, all reset by ui_Screen6_screen_init().
-static float   needle_rpm  = 0.0f;   // smoothed, trails the raw value
 static int32_t needle_a10  = INT32_MIN;   // last drawn angle, tenths of a degree
 static int32_t needle_zone = -1;     // 0 = silver, 1 = amber, 2 = red
 static int32_t shown_rpm   = INT32_MIN;
@@ -89,6 +88,17 @@ static void needle_point_at(float rpm)
     lv_obj_set_pos(gauge_needle, min_x, min_y);
 }
 
+void ui_Screen6_move_needle(float rpm)
+{
+    // Skip the redraw entirely once the needle has settled: below a tenth of a
+    // degree the line lands on the same pixels anyway.
+    const int32_t a10 = (int32_t)lroundf(rpm * (GAUGE_SWEEP_DEG * 10.0f) / RPM_MAX);
+    if(a10 != needle_a10) {
+        needle_a10 = a10;
+        needle_point_at(rpm);
+    }
+}
+
 void ui_Screen6_set_rpm(uint16_t rpm)
 {
     // Screen6 is built once at boot but only one screen is ever on the panel;
@@ -96,19 +106,6 @@ void ui_Screen6_set_rpm(uint16_t rpm)
     if(gauge_needle == NULL || lv_screen_active() != ui_Screen6) return;
 
     if(rpm > RPM_MAX) rpm = RPM_MAX;
-
-    // Needle inertia: a first-order lag, so the needle sweeps into place rather
-    // than snapping between samples. At the 30 ms call rate this is ~110 ms.
-    needle_rpm += ((float)rpm - needle_rpm) * 0.25f;
-    if(fabsf((float)rpm - needle_rpm) < 5.0f) needle_rpm = (float)rpm;
-
-    // Skip the redraw entirely once the needle has settled: below a tenth of a
-    // degree the line lands on the same pixels anyway.
-    const int32_t a10 = (int32_t)lroundf(needle_rpm * (GAUGE_SWEEP_DEG * 10.0f) / RPM_MAX);
-    if(a10 != needle_a10) {
-        needle_a10 = a10;
-        needle_point_at(needle_rpm);
-    }
 
     const int32_t zone = (rpm >= RPM_REDLINE) ? 2 : (rpm >= RPM_AMBER) ? 1 : 0;
     if(zone != needle_zone) {
@@ -273,7 +270,6 @@ void ui_Screen6_screen_init(void)
     lv_obj_set_style_border_color(hub, lv_color_hex(0x1A1D24), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(hub, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    needle_rpm  = 0.0f;
     needle_a10  = INT32_MIN;
     needle_zone = -1;
     shown_rpm   = INT32_MIN;

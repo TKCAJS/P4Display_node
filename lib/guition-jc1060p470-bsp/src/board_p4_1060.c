@@ -36,6 +36,7 @@
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
@@ -352,6 +353,46 @@ void board_p4_present(void)
     s_prev_dirty_y1 = s_dirty_y1;
     s_dirty_y0 = 0;
     s_dirty_y1 = 0;
+}
+
+static SemaphoreHandle_t s_refresh_sem = NULL;
+
+static bool IRAM_ATTR on_refresh_done(esp_lcd_panel_handle_t panel,
+                                      esp_lcd_dpi_panel_event_data_t *edata, void *ctx)
+{
+    (void)panel; (void)edata; (void)ctx;
+    BaseType_t woken = pdFALSE;
+    xSemaphoreGiveFromISR(s_refresh_sem, &woken);
+    return woken == pdTRUE;
+}
+
+esp_err_t board_p4_refresh_events_init(void)
+{
+    if (!s_panel) return ESP_ERR_INVALID_STATE;
+    if (!s_refresh_sem) s_refresh_sem = xSemaphoreCreateBinary();
+    if (!s_refresh_sem) return ESP_ERR_NO_MEM;
+    const esp_lcd_dpi_panel_event_callbacks_t cbs = { .on_refresh_done = on_refresh_done };
+    return esp_lcd_dpi_panel_register_event_callbacks(s_panel, &cbs, NULL);
+}
+
+bool board_p4_wait_refresh(uint32_t timeout_ms)
+{
+    return xSemaphoreTake(s_refresh_sem, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+}
+
+int board_p4_back_index(void) { return s_back_idx; }
+
+void board_p4_swap(void)
+{
+    // One-row rect: the driver only needs a non-empty area to retarget
+    // scan-out, and the caller has already synced what it drew.
+    esp_lcd_panel_draw_bitmap(s_panel, 0, 0, BOARD_P4_LCD_H_RES, 1, s_fb[s_back_idx]);
+    s_back_idx   ^= 1;
+    s_framebuffer = s_fb[s_back_idx];
+
+    // Forget a refresh that ended while the frame was being drawn: it was still
+    // showing the old buffer, so waiting on it would free that buffer too soon.
+    xSemaphoreTake(s_refresh_sem, 0);
 }
 
 esp_err_t board_p4_draw_bitmap(int x1, int y1, int x2, int y2, const void *data)

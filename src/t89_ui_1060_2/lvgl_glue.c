@@ -24,6 +24,7 @@
 
 #include "lvgl_glue.h"
 #include "board_p4_1060.h"
+#include "needle_fb.h"
 
 #include "lvgl.h"
 
@@ -63,18 +64,60 @@ static bool               s_started    = false;
 /* LVGL callbacks                                                        */
 /* ===================================================================== */
 
+/* Frame timing, accumulated since the last lvgl_glue_take_frame_stats(). */
+static uint32_t s_frames, s_slow, s_work_max_us, s_gap_max_us;
+static uint64_t s_work_sum_us, s_flush_sum_us;
+static int64_t  s_refr_start_us, s_last_present_us;
+
+static void refr_start_cb(lv_event_t *e)
+{
+    (void)e;
+    s_refr_start_us = esp_timer_get_time();
+}
+
+static void frame_presented(void)
+{
+    const int64_t  now  = esp_timer_get_time();
+    const uint32_t work = (uint32_t)(now - s_refr_start_us);
+    const int64_t  gap  = now - s_last_present_us;
+    s_last_present_us = now;
+    s_frames++;
+    s_work_sum_us += work;
+    if (work > 50000) s_slow++;
+    if (work > s_work_max_us) s_work_max_us = work;
+    if (gap < 100000 && gap > s_gap_max_us) s_gap_max_us = (uint32_t)gap;
+}
+
+void lvgl_glue_take_frame_stats(lvgl_frame_stats_t *out)
+{
+    const uint32_t n = s_frames ? s_frames : 1;
+    out->frames       = s_frames;
+    out->slow         = s_slow;
+    out->work_avg_us  = (uint32_t)(s_work_sum_us / n);
+    out->work_max_us  = s_work_max_us;
+    out->flush_avg_us = (uint32_t)(s_flush_sum_us / n);
+    out->gap_max_us   = s_gap_max_us;
+    s_frames = s_slow = s_work_max_us = s_gap_max_us = 0;
+    s_work_sum_us = s_flush_sum_us = 0;
+}
+
 static void disp_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
     /* RENDER_MODE_PARTIAL: LVGL hands us only the invalidated areas, RGB565 in
      * the panel's own coordinate space. Copy each straight into the back
      * framebuffer; on the refresh's last area the completed back FB is
      * presented (buffer swap + dirty-band coherency in the BSP). */
+    const int64_t t0 = esp_timer_get_time();
     const int w = area->x2 - area->x1 + 1;
     const int h = area->y2 - area->y1 + 1;
-    board_p4_flush_region(area->x1, area->y1, w, h, (const uint16_t *)px_map);
-    if (lv_display_flush_is_last(disp)) {
-        board_p4_present();
+    const bool last = lv_display_flush_is_last(disp);
+    /* While a direct-needle dial is up, needle_fb owns the framebuffers. */
+    if (!needle_fb_flush(area, (const uint16_t *)px_map, last)) {
+        board_p4_flush_region(area->x1, area->y1, w, h, (const uint16_t *)px_map);
+        if (last) board_p4_present();
     }
+    if (last) frame_presented();
+    s_flush_sum_us += (uint64_t)(esp_timer_get_time() - t0);
     lv_display_flush_ready(disp);
 }
 
@@ -184,6 +227,7 @@ bool lvgl_glue_start(bool run_service_task)
     lv_display_set_flush_cb(s_disp, disp_flush_cb);
     lv_display_set_buffers(s_disp, s_buf1, NULL, buf_bytes,
                            LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_add_event_cb(s_disp, refr_start_cb, LV_EVENT_REFR_START, NULL);
     /* Force the refresh period rather than trusting LV_DEF_REFR_PERIOD: the
      * lv_conf is pulled in via LV_CONF_PATH, which PlatformIO's dependency
      * scanner can't see through — a conf edit does NOT rebuild the compiled

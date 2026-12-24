@@ -109,6 +109,25 @@ void board_p4_flush_region(int x, int y, int w, int h, const uint16_t *src);
  */
 void board_p4_present(void);
 
+/* ---- Frame-locked drawing: an alternative to flush_region()/present() for a
+ * caller that keeps both framebuffers up to date itself. Do not mix the two
+ * within a frame; after switching back, repaint the whole panel. ---- */
+
+/** @brief Start delivering panel refresh events. Call once, after display init. */
+esp_err_t board_p4_refresh_events_init(void);
+
+/** @brief Block until the panel finishes a refresh. False on timeout. After a
+ *         swap(), this returning means the old front buffer is free to draw in. */
+bool board_p4_wait_refresh(uint32_t timeout_ms);
+
+/** @brief Which of the two framebuffers (0/1) board_p4_get_framebuffer() is. */
+int board_p4_back_index(void);
+
+/** @brief Show the back buffer from the next refresh on and make the other one
+ *         the back buffer. Copies nothing; the caller must already have written
+ *         its pixels back from cache. */
+void board_p4_swap(void);
+
 /** @brief Push an RGB565 bitmap to a rectangle via the panel draw path. */
 esp_err_t board_p4_draw_bitmap(int x1, int y1, int x2, int y2, const void *data);
 
