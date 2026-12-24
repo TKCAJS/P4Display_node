@@ -15,8 +15,9 @@ extern void ui_Screen6_screen_destroy(void);
 extern lv_obj_t * ui_Screen6;
 extern lv_obj_t * ui_Screen6_dashboardbutton;
 extern lv_obj_t * ui_Screen6_menubutton;
+extern lv_obj_t * ui_Screen6_gearnum;
 
-// Feed the rev counter's readout, colour zones and shift light. A no-op unless Screen6 is
+// Feed the rev counter's readout and shift bars. A no-op unless Screen6 is
 // the screen currently on the panel, so it is safe to call every gauge tick.
 void ui_Screen6_set_rpm(uint16_t rpm);
 

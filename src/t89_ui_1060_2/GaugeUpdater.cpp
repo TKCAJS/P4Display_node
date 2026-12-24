@@ -78,11 +78,11 @@ static void updateLEDFlash(uint16_t rpmValue) {
     }
 }
 
-// 1..10, or 0 for none of them.
+// 1..6, or 0 for none of them.
 static int screenNumber(const lv_obj_t* scr) {
     lv_obj_t* const screens[] = { ui_Screen1, ui_Screen2, ui_Screen3, ui_Screen4, ui_Screen5,
-                                  ui_Screen6, ui_Screen7, ui_Screen8, ui_Screen9, ui_Screen10 };
-    for (int i = 0; i < 10; i++) if (screens[i] == scr) return i + 1;
+                                  ui_Screen6 };
+    for (int i = 0; i < 6; i++) if (screens[i] == scr) return i + 1;
     return 0;
 }
 
@@ -194,17 +194,13 @@ void updateGauges() {
     // bar it drove was removed pending a replacement. The CAN field is still
     // parsed in DisplayCan.h, so re-wiring is just a setter here.
 
-    // Update RPM bars, readouts and shift lights. The dial needles are fed from
+    // Update RPM bars, readouts and shift lights. The dial needle is fed from
     // loop() and drawn by needle_fb.c.
     if (now - last_rpm_update >= RPM_UPDATE_MS) {
         uint16_t rpmgaugevalue = can.rpm;
 
         lv_slider_set_value(ui_gaugerpm, rpmgaugevalue, LV_ANIM_OFF);
         ui_Screen6_set_rpm(rpmgaugevalue);
-        ui_Screen7_set_rpm(rpmgaugevalue);
-        ui_Screen8_set_rpm(rpmgaugevalue);
-        ui_Screen9_set_rpm(rpmgaugevalue);
-        ui_Screen10_set_rpm(rpmgaugevalue);
 
         static uint8_t rpm_color_state = 0; // 0=blue, 1=purple, 2=red
         uint8_t new_state = (rpmgaugevalue >= 12000) ? 2 : (rpmgaugevalue >= 10000) ? 1 : 0;
@@ -247,10 +243,9 @@ void updateGauges() {
                 text = "?";
             }
             lv_label_set_text(ui_gearnum, text);
-            // Screen10's big centre gear digit — same text, always updated
-            // regardless of which screen is on-panel (cheap: it's a label,
-            // not a full-dial repaint like the RPM needles above).
-            lv_label_set_text(ui_Screen10_gearnum, text);
+            // The rev counter's gear digit: same text, updated whichever screen
+            // is showing (cheap, it is only a label).
+            lv_label_set_text(ui_Screen6_gearnum, text);
             last_gear = gear;
         }
 

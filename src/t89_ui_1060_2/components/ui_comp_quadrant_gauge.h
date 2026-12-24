@@ -1,7 +1,5 @@
 // Quadrant Gauge Component — quarter-circle instrument dial pivoted on a
-// screen corner, in the style of this node's own full RPM dial
-// (src/t89_ui_1060/screens/ui_Screen8.c) but a 90° slice instead of a
-// semicircle.
+// screen corner.
 //
 // The dial's centre (pivot) sits just inside the target corner; the scale
 // only ever draws a 90° arc (rotation + a 90° angle range), so nothing needs

@@ -30,7 +30,7 @@ over rather than fixed, so the two trees keep matching symbol semantics.
 
 `ui_font_EXO256` is the one exception to everything above: it has **no 4.3"
 counterpart**, so there is no 1.25x rule to follow, and it is cut to only the
-glyphs `GaugeUpdater` can put in Screen10's centre gear label — `0-9`, `N`,
+glyphs `GaugeUpdater` can put in Screen6's gear label — `0-9`, `N`,
 `-`, `?`. At 200 px the full 0x20–0x7f block would cost roughly ten times the
 flash for glyphs that label can never display. Its name is a leftover from the
 SquareLine export it replaced and does not encode the size; it is 200 px, not

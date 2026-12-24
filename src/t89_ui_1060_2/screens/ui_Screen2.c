@@ -53,9 +53,6 @@ void ui_Screen2_screen_init(void)
     // Menu buttons. ui_settingsbutton_create() aligns to LV_ALIGN_CENTER, so the
     // x here is an offset from screen centre: four 160-wide buttons at 180 pitch
     // span 700 of the 800 px, leaving a 50 px margin each side.
-    //
-    // RPM ALT is one entry for all three rev counters — it opens Screen6 and the
-    // other two are a swipe away (see ui_rpm_carousel_attach in ui.c).
     ui_Screen2_clutch_btn = ui_menu_entry_create(-337, "CLUTCH", ui_event_settingsbutton_to_screen3);
     ui_Screen2_cooling_btn = ui_menu_entry_create(-112, "COOLING", ui_event_settingsbutton_to_screen4);
     ui_Screen2_settings_btn = ui_menu_entry_create(112, "SETTINGS", ui_event_settingsbutton_to_screen5);

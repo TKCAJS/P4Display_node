@@ -71,7 +71,7 @@ void setup(void) {
 
     if (lvgl_glue_lock(0)) {
         ui_init();
-        if (!needle_fb_init()) Serial.println("[T89-P4] needle_fb_init FAILED - the dials have no needle");
+        if (!needle_fb_init()) Serial.println("[T89-P4] needle_fb_init FAILED - the rev counter has no needle");
         lvgl_glue_unlock();
     }
 

@@ -22,9 +22,9 @@ static float value_frac(const ui_quadrant_gauge_t * g, int32_t value)
     return g->reverse ? 1.0f - t : t;
 }
 
-// Point `g->needle` at `value`'s angle, re-based onto its own bounding box —
-// see the long note in ui_Screen6.c: anchoring the line to the dial container
-// instead invalidates the whole dial on every move.
+// Point `g->needle` at `value`'s angle, re-based onto its own bounding box:
+// anchoring the line to the dial container instead would invalidate the whole
+// dial on every move.
 static void needle_point_at(ui_quadrant_gauge_t * g, int32_t value)
 {
     const float a = (g->rot_deg + g->range_deg * value_frac(g, value)) * DEG_TO_RAD_F;
@@ -37,7 +37,7 @@ static void needle_point_at(ui_quadrant_gauge_t * g, int32_t value)
 
     // Re-based onto the line's own bounding box: lv_line_set_points() keeps the
     // caller's array instead of copying it, so the points must already be where
-    // they belong. Same pattern as ui_Screen6.c / ui_Screen8.c's needles.
+    // they belong.
     g->needle_pts[0].x = R - min_x;
     g->needle_pts[0].y = R - min_y;
     g->needle_pts[1].x = tip_x - min_x;
@@ -66,10 +66,10 @@ ui_quadrant_gauge_t ui_quadrant_gauge_create(lv_obj_t * parent, bool mirror,
     g.reverse    = !mirror;
 
     // Pivot container: zero padding so every child's local coords run
-    // (0,0)-(SIZE,SIZE) with the pivot dead centre at (R,R), exactly like
-    // Screen8's `cont`. Centred on the *screen*, offset out to the target
-    // corner — simpler and less error-prone than reasoning about which way
-    // a corner-alignment offset points.
+    // (0,0)-(SIZE,SIZE) with the pivot dead centre at (R,R). Centred on
+    // the *screen*, offset out to the target corner — simpler and less
+    // error-prone than reasoning about which way a corner-alignment offset
+    // points.
     const int32_t dx = mirror ? (DISPLAY_WIDTH / 2 - UI_QUAD_GAUGE_PIVOT_X)
                               : (UI_QUAD_GAUGE_PIVOT_X - DISPLAY_WIDTH / 2);
     const int32_t dy = DISPLAY_HEIGHT / 2 - UI_QUAD_GAUGE_PIVOT_Y;

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Draw the rev-counter needles for t89_ui_1060_2 and write them as LVGL images.
+"""Draw the rev-counter needle for t89_ui_1060_2 and write it as LVGL images.
 
     python tools/make_needles.py                  # regenerate the .c files
     python tools/make_needles.py --preview x.png  # contact sheet only
 
-Each needle is described in dial units (pixels): r runs along it from the pivot,
-p across it. Shapes are sampled at SS x SS per pixel. Every needle comes in three
-colours, one per RPM zone. Shading is symmetrical or facet-like and the dark halo
-is even all round, because the picture turns and a baked-in light would turn too.
+A needle is described in dial units (pixels): r runs along it from the pivot, p
+across it. Shapes are sampled at SS x SS per pixel. It comes in three colours,
+one per RPM zone. The dark halo is even all round, because the picture turns and
+a baked-in shadow would turn too.
 
 needle_fb.c hides whatever falls within the hub, so pictures start just inside it.
 """
@@ -19,10 +19,10 @@ import numpy as np
 SS = 6
 OUT = "src/t89_ui_1060_2/images"
 ZONES = {
-    #          hot core  light     body      dark      glow
-    "silver": ("FFFFFF", "F4F6FC", "C3CAD8", "737C90", "8FB8FF"),
-    "amber":  ("FFF6DC", "FFD070", "FFAE20", "9A5C00", "FF9A00"),
-    "red":    ("FFE6E0", "FF5A48", "FF2E28", "8E0C10", "FF1818"),
+    #          edge      light     body      dark
+    "silver": ("FFFFFF", "F4F6FC", "C3CAD8", "737C90"),
+    "amber":  ("FFF6DC", "FFD070", "FFAE20", "9A5C00"),
+    "red":    ("FFE6E0", "FF5A48", "FF2E28", "8E0C10"),
 }
 
 
@@ -71,103 +71,37 @@ class Layer:
         return out
 
 
-def profile(r, pts):
-    """Half width at r, from (r, half width) points; negative outside them."""
-    return np.interp(r, [a for a, _ in pts], [b for _, b in pts], left=-9, right=-9)
-
-
 def halo(L, d, reach, alpha, color):
     """Even glow or shadow falling off over `reach` from distance-to-edge d."""
     L.paint(np.clip(1 - d / reach, 0, 1) ** 2 * alpha, color)
 
 
-def edge_distance(L, w, r_end):
-    """Approximate distance outside a tapered shape ending at r_end."""
-    past = np.maximum(L.r - r_end, 0)
-    return np.hypot(np.maximum(np.abs(L.p) - np.maximum(w, 0), 0), past)
-
-
-def lance(z):
-    """RPM 1: black glass, backlit. White-hot core, dark collar, weighted tail."""
-    core, light, body, dark, glow = map(rgb, ZONES[z])
-    L = Layer(-70, 192, 17)
-    ap = np.abs(L.p)
-    blade = [(28, 5.4), (150, 2.6), (182, 1.2)]
-    w = np.interp(L.r, [a for a, _ in blade], [b for _, b in blade])
-    d = edge_distance(L, w, 182)
-    lit = np.clip((L.r - 58) / 14, 0, 1)            # the glow starts at the collar
-    halo(L, d, 10, 0.55, glow)
-    L.px *= lit[..., None]
-    inside = step(0, ap - w) * step(183, L.r) * step(-28, -L.r)
-    t = (ap / np.maximum(w, 0.1))[..., None]
-    L.paint(inside, np.where(t < 0.45, lerp(core, light, t / 0.45), lerp(light, body, (t - 0.45) / 0.55)))
-    # Collar: satin black sleeve with a thin lit rim at its end.
-    cw = np.interp(L.r, [28, 60, 66], [8.0, 6.6, 5.6])
-    sleeve = step(0, ap - cw) * step(66, L.r) * step(-28, -L.r)
-    L.paint(sleeve, lerp(rgb("4A5160"), rgb("14171D"), (ap / cw)[..., None]))
-    L.paint(step(0, ap - cw) * step(1.0, np.abs(L.r - 65)), body)
-    # Tail: paddle counterweight, same satin black, edged so it reads on the dial.
-    tw = profile(-L.r, [(28, 5.0), (40, 5.5), (54, 10.0)])
-    back = np.where(-L.r <= 54, ap - tw, np.hypot(np.minimum(L.r + 54, 0), ap) - 10.0)
-    tail = step(0, back) * step(-28, L.r)
-    L.paint(tail, rgb("7C8598"))
-    L.paint(step(-1.5, back) * step(-28, L.r), lerp(rgb("4A5160"), rgb("14171D"), (ap / 9)[..., None]))
-    L.paint(step(3.2, np.hypot(L.r + 54, L.p)), body)
-    return L
-
-
 def dagger(z):
-    """RPM 3: machined from solid. Two facets meeting at a ridge, slotted."""
-    core, light, body, dark, _ = map(rgb, ZONES[z])
-    L = Layer(66, 328, 21)
+    """Machined from solid: two facets meeting at a ridge, slotted, stub tail."""
+    core, light, body, dark = map(rgb, ZONES[z])
+    L = Layer(-66, 212, 21)
     ap = np.abs(L.p)
-    w = np.interp(L.r, [66, 104, 318], [9.5, 14.0, 1.0])
-    d = edge_distance(L, w, 318)
+    outline = ([-60, -52, -30, 30, 64, 204], [7.0, 10.0, 8.5, 10.0, 13.5, 1.0])
+    w = np.interp(L.r, *outline)
+    ends = step(204.5, L.r) * step(60, -L.r)
+    d = np.hypot(np.maximum(ap - w, 0), np.maximum(np.maximum(L.r - 204, -60 - L.r), 0))
     halo(L, d, 6, 0.75, rgb("000000"))
-    inside = step(0, ap - w) * step(319, L.r)
-    along = np.clip((L.r - 70) / 250, 0, 1)[..., None]
-    upper = lerp(light, core, along * 0.3)                 # facet that catches the light
-    lower = lerp(dark, body, along * 0.7)
-    L.paint(inside, np.where(L.p[..., None] < 0, upper, lower))
+    inside = step(0, ap - w) * ends
+    along = np.clip((L.r - 40) / 165, 0, 1)[..., None]
+    top = L.p[..., None] < 0
+    L.paint(inside, np.where(top, lerp(light, core, along * 0.3), lerp(dark, body, along * 0.7)))
     # Bevel: a brighter line just inside each edge, and the ridge itself.
-    L.paint(inside * step(1.1, np.abs(w - ap - 0.8)) * 0.55, np.where(L.p[..., None] < 0, core, body))
+    L.paint(inside * step(1.1, np.abs(w - ap - 0.8)) * 0.55, np.where(top, core, body))
     L.paint(inside * step(0.7, ap), core)
     # Slot through to the dial, following the taper, with a shadowed inner lip.
-    sw = (np.interp(L.r, [66, 104, 318], [9.5, 14.0, 1.0])) * 0.42
-    sa, sb = 100, 212
-    s = np.maximum(ap - sw, np.maximum(sa + sw - L.r, L.r - sb + sw))
+    sw, sa, sb = w * 0.42, 62, 136
+    s = np.maximum(ap - sw, np.maximum(sa - L.r, L.r - sb))
     L.paint(step(1.3, s) * inside, dark * 0.35)
     L.cut(step(0, s))
     return L
 
 
-def skeleton(z):
-    """RPM 5: open-worked. Two rails, a ring, and a luminous tip."""
-    core, light, body, dark, glow = map(rgb, ZONES[z])
-    L = Layer(66, 328, 23)
-    ap = np.abs(L.p)
-    ring_r, ring_c = 10.0, 226.0
-    rail = np.interp(L.r, [66, ring_c - ring_r], [16.0, 5.0])
-    dr = np.where(L.r < ring_c - 9, np.abs(ap - rail) - 2.1, 99)
-    dc = np.abs(np.hypot(L.r - ring_c, L.p) - ring_r) - 2.1
-    tw = np.interp(L.r, [ring_c + ring_r, 252, 318], [2.6, 6.2, 1.0])
-    dt = np.where(L.r > ring_c + ring_r - 1, edge_distance(L, tw, 318), 99)
-    frame = np.minimum(dr, dc)
-    halo(L, np.maximum(frame, 0), 4, 0.7, rgb("000000"))
-    halo(L, dt, 11, 0.55, glow)
-    # Rails and ring are round bar: bright along the middle, dark at the sides.
-    L.paint(step(0, frame), lerp(light, dark, ((frame + 2.1) / 2.1)[..., None] ** 1.5))
-    # Tip: metal border around a glowing inlay.
-    tip = step(0, np.where(dt < 99, ap - tw, 99)) * step(319, L.r)
-    L.paint(tip, lerp(body, dark, 0.35))
-    t = (ap / np.maximum(tw - 1.4, 0.3))[..., None]
-    L.paint(tip * step(0, ap - tw + 1.4), lerp(core, light, t ** 2))
-    # Hub-side cross brace.
-    L.paint(step(1.6, np.abs(L.r - 112)) * step(0, ap - rail), lerp(light, dark, (np.abs(L.r - 112) / 1.6)[..., None]))
-    return L
-
-
-NEEDLES = {"needle_lance": lance, "needle_dagger": dagger, "needle_skeleton": skeleton}
+NEEDLES = {"needle_dagger": dagger}
 
 HDR = """/* GENERATED by tools/make_needles.py - do not hand-edit. */
 
@@ -197,12 +131,11 @@ def write_c(name, make):
 
 def preview(path):
     from PIL import Image
-    sheet = Image.new("RGB", (3 * 290 * 3, 3 * 3 * 60), (0x0C, 0x0F, 0x15))
-    for i, make in enumerate(NEEDLES.values()):
-        for j, z in enumerate(ZONES):
-            im = Image.fromarray(make(z).image())
-            im = im.resize((im.width * 3, im.height * 3), Image.LANCZOS)
-            sheet.paste(im, (j * 870 + 20, i * 180 + 90 - im.height // 2), im)
+    ims = [Image.fromarray(dagger(z).image()) for z in ZONES]
+    sheet = Image.new("RGB", (ims[0].width * 3, ims[0].height * 9), (0x0C, 0x0F, 0x15))
+    for i, im in enumerate(ims):
+        im = im.resize((im.width * 3, im.height * 3), Image.LANCZOS)
+        sheet.paste(im, (0, i * im.height), im)
     sheet.save(path)
 
 

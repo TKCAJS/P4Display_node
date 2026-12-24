@@ -14,8 +14,7 @@ extern "C" {
 
 #define DISPLAY_NODE_VERSION "1.3.0"
 
-// Rev-counter scale, shared by every tacho view (Screen6 dial, Screen7 bar) so
-// a redline change lands on all of them at once.
+// Rev-counter scale. tools/make_dial.py draws the same numbers on the face.
 #define RPM_GAUGE_MAX       14000
 #define RPM_GAUGE_AMBER     10000
 #define RPM_GAUGE_REDLINE   12000
@@ -34,10 +33,6 @@ extern "C" {
 #include "screens/ui_Screen4.h"
 #include "screens/ui_Screen5.h"
 #include "screens/ui_Screen6.h"
-#include "screens/ui_Screen7.h"
-#include "screens/ui_Screen8.h"
-#include "screens/ui_Screen9.h"
-#include "screens/ui_Screen10.h"
 
 ///////////////////// VARIABLES ////////////////////
 
@@ -64,11 +59,9 @@ LV_IMG_DECLARE(ui_img_10_png);    // assets/10.png
 LV_IMG_DECLARE(ui_img_1878767743);    // assets/CAR (1).png
 extern const lv_image_dsc_t clutch;    // Clutch plate image
 extern const lv_image_dsc_t pot_ver_knob;    // Vertical potentiometer knob
-// Rev-counter needles in the three zone colours, from tools/make_needles.py
-extern const lv_image_dsc_t needle_lance_silver, needle_lance_amber, needle_lance_red;
+// Rev counter: face from tools/make_dial.py, needle from tools/make_needles.py
+extern const lv_image_dsc_t dial_face;
 extern const lv_image_dsc_t needle_dagger_silver, needle_dagger_amber, needle_dagger_red;
-extern const lv_image_dsc_t needle_skeleton_silver, needle_skeleton_amber, needle_skeleton_red;
-extern const lv_image_dsc_t fancypointer;    // Antique gauge needle, boss at (24, 26)
 
 // FONTS
 LV_FONT_DECLARE(ui_font_DSEG20);
@@ -79,7 +72,7 @@ LV_FONT_DECLARE(ui_font_DSEG72);
 LV_FONT_DECLARE(ui_font_DSEG86);
 LV_FONT_DECLARE(ui_font_EXO2);
 LV_FONT_DECLARE(ui_font_EXO2_128);
-// 200 px, digits + N/-/? only — the Screen10 centre gear digit, nothing else.
+// 200 px, digits + N/-/? only — the Screen6 gear digit, nothing else.
 // Unlike the rest of this set it is NOT a 1.25x recut of a 4.3" font; there is
 // no 4.3" counterpart. See fonts/README.md.
 LV_FONT_DECLARE(ui_font_EXO256);
@@ -97,12 +90,6 @@ void ui_event_settingsbutton_to_screen3(lv_event_t * e);
 void ui_event_settingsbutton_to_screen4(lv_event_t * e);
 void ui_event_settingsbutton_to_screen5(lv_event_t * e);
 void ui_event_settingsbutton_to_screen6(lv_event_t * e);
-
-// Make `screen` part of the RPM carousel: swipe left/right to reach the other
-// rev counters. Also draws the view's name and the position dots, so the three
-// label themselves identically. Called by Screen6/7/8 from their own init,
-// after the screen object exists.
-void ui_rpm_carousel_attach(lv_obj_t * screen);
 
 #ifdef __cplusplus
 } /*extern "C"*/

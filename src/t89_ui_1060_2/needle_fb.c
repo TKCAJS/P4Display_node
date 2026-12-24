@@ -33,9 +33,7 @@ typedef struct {
     int       n;
 } rects_t;
 
-static const needle_fb_dial_t * const s_dials[] = {
-    &ui_Screen6_dial, &ui_Screen8_dial, &ui_Screen9_dial, &ui_Screen10_dial,
-};
+static const needle_fb_dial_t * const s_dials[] = { &ui_Screen6_dial };
 #define DIAL_CNT (sizeof(s_dials) / sizeof(s_dials[0]))
 static needle_sprite_t   s_sprites[DIAL_CNT][3];    // drawable copies of their images
 
