@@ -3,7 +3,6 @@
 #include <cmath>
 #include "lvgl_glue.h"
 #include "needle_fb.h"
-#include "ui_needle.h"
 #include "screens/ui_Screen4.h"
 #include "screens/ui_Screen5.h"
 
@@ -195,11 +194,8 @@ void updateGauges() {
     // bar it drove was removed pending a replacement. The CAN field is still
     // parsed in DisplayCan.h, so re-wiring is just a setter here.
 
-    // Dial needles: hand over every reading; ui_needle.c moves the needle once
-    // per display refresh.
-    ui_needle_set_target(can.rpm);
-
-    // Update RPM bars, readouts and shift lights
+    // Update RPM bars, readouts and shift lights. The dial needles are fed from
+    // loop() and drawn by needle_fb.c.
     if (now - last_rpm_update >= RPM_UPDATE_MS) {
         uint16_t rpmgaugevalue = can.rpm;
 

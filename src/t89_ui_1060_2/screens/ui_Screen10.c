@@ -7,16 +7,14 @@
 // gap (just enough left for a slimmed-down shift bar) and, more usefully,
 // brings screen centre closer to the open "throat" between the pivot and the
 // ticks that Screen8 uses for its digital readout. That's where the big
-// gear-position digit goes instead: created after the needle so it paints
-// over it, and at RPM values where the needle swings anywhere near vertical
-// it visibly cuts across the shaft. The numeric RPM readout that used to live
+// gear-position digit goes instead, kept on top of the needle: at RPM values
+// where the needle swings anywhere near vertical it passes behind the digit. The numeric RPM readout that used to live
 // there moves down-left into the black pocket outside the dial's face.
 //
-// Same widget budget/technique as Screen8: lv_scale for the dial, an lv_line
-// for the needle, no draw layers.
+// Same technique as Screen8: lv_scale for the dial, needle_fb.c for the
+// needle, no draw layers.
 
 #include "ui.h"
-#include <math.h>
 
 #define PANEL_H         637
 #define DIAL_SIZE       1024                // = panel width; radius is the half
@@ -32,24 +30,33 @@
 #define NEEDLE_LEN      310                 // pivot -> tip, stops inside the labels
 #define NEEDLE_WIDTH    10
 
-#define DEG2RAD         0.017453292f
+#define HUB_SIZE        150
+
+// Drawn by needle_fb.c, under the gear digit and the RPM readout.
+const needle_fb_dial_t ui_Screen10_dial = {
+    .screen = &ui_Screen10,
+    .mount = {
+        .cx = DIAL_R - 0.5f, .cy = 300 + DIAL_Y_OFFSET - 0.5f, .hub_r = HUB_SIZE / 2,
+        .keys = {
+            { 400, 180, 624, 420 },     // gear digit
+            { 100, 505, 424, 599 },     // readout
+        },
+    },
+    .line = { .r0 = 0, .r1 = NEEDLE_LEN, .half_width = NEEDLE_WIDTH / 2.0f },
+    .rot_deg   = DIAL_ROT_DEG,
+    .sweep_deg = DIAL_SWEEP_DEG,
+};
 
 lv_obj_t * ui_Screen10;
 lv_obj_t * ui_Screen10_dashboardbutton = NULL;
 lv_obj_t * ui_Screen10_menubutton = NULL;
 lv_obj_t * ui_Screen10_gearnum = NULL;
 
-static lv_obj_t * dial_needle   = NULL;
 static lv_obj_t * dial_readout  = NULL;
 static lv_obj_t * dial_shiftbar = NULL;
 
-// lv_line keeps the pointer it is given rather than copying, so this must
-// outlive every set_points() call.
-static lv_point_precise_t needle_points[2];
-
 // Dial state, all reset by ui_Screen10_screen_init().
-static int32_t needle_a10   = INT32_MIN;    // last drawn angle, tenths of a degree
-static int32_t needle_zone  = -1;           // 0 = silver, 1 = amber, 2 = red
+static int32_t rpm_zone     = -1;           // 0 = silver, 1 = amber, 2 = red
 static int32_t shown_rpm    = INT32_MIN;
 static bool    shift_lit    = false;
 
@@ -68,54 +75,17 @@ static lv_color_t zone_color(int32_t zone)
            : lv_color_hex(0xE8E8F0);
 }
 
-// Point the needle at `rpm`, re-basing it on its own bounding box before
-// placing it — see the long note in ui_Screen6.c: anchoring the line to the
-// dial instead invalidates the whole 800x800 circle on every move.
-static void needle_point_at(float rpm)
-{
-    const float a  = (DIAL_ROT_DEG + DIAL_SWEEP_DEG * rpm / RPM_GAUGE_MAX) * DEG2RAD;
-
-    const int32_t tip_x = DIAL_R + (int32_t)lroundf(cosf(a) * NEEDLE_LEN);
-    const int32_t tip_y = DIAL_R + (int32_t)lroundf(sinf(a) * NEEDLE_LEN);
-
-    const int32_t min_x = LV_MIN(tip_x, DIAL_R);
-    const int32_t min_y = LV_MIN(tip_y, DIAL_R);
-
-    // lv_line_set_points() keeps the caller's array instead of copying it, so
-    // the points are written relative to the line's own bounding box. See the
-    // matching note in ui_Screen6.c / ui_Screen8.c.
-    needle_points[0].x = DIAL_R - min_x;
-    needle_points[0].y = DIAL_R - min_y;
-    needle_points[1].x = tip_x  - min_x;
-    needle_points[1].y = tip_y  - min_y;
-
-    lv_line_set_points(dial_needle, needle_points, 2);
-    lv_obj_set_pos(dial_needle, min_x, min_y);
-}
-
-void ui_Screen10_move_needle(float rpm)
-{
-    // Skip the redraw entirely once the needle has settled: below a tenth of a
-    // degree the line lands on the same pixels anyway.
-    const int32_t a10 = (int32_t)lroundf(rpm * (DIAL_SWEEP_DEG * 10.0f) / RPM_GAUGE_MAX);
-    if(a10 != needle_a10) {
-        needle_a10 = a10;
-        needle_point_at(rpm);
-    }
-}
-
 void ui_Screen10_set_rpm(uint16_t rpm)
 {
     // Screen10 is built once at boot but only one screen is ever on the panel;
-    // repainting a needle nobody can see just burns framebuffer bandwidth.
-    if(dial_needle == NULL || lv_screen_active() != ui_Screen10) return;
+    // repainting a readout nobody can see just burns framebuffer bandwidth.
+    if(dial_readout == NULL || lv_screen_active() != ui_Screen10) return;
 
     if(rpm > RPM_GAUGE_MAX) rpm = RPM_GAUGE_MAX;
 
     const int32_t zone = (rpm >= RPM_GAUGE_REDLINE) ? 2 : (rpm >= RPM_GAUGE_AMBER) ? 1 : 0;
-    if(zone != needle_zone) {
-        needle_zone = zone;
-        lv_obj_set_style_line_color(dial_needle, zone_color(zone), LV_PART_MAIN | LV_STATE_DEFAULT);
+    if(zone != rpm_zone) {
+        rpm_zone = zone;
         lv_obj_set_style_text_color(dial_readout, zone_color(zone), LV_PART_MAIN | LV_STATE_DEFAULT);
     }
 
@@ -252,16 +222,9 @@ void ui_Screen10_screen_init(void)
     lv_obj_set_style_text_font(unit, &lv_font_montserrat_24, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_align(unit, LV_ALIGN_BOTTOM_LEFT, 30, -10);
 
-    // Needle, then the hub over the pivot: creation order is z-order, so the
-    // needle passes over the readout and the hub covers the needle's root.
-    dial_needle = lv_line_create(cont);
-    lv_obj_set_style_line_width(dial_needle, NEEDLE_WIDTH, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_line_color(dial_needle, lv_color_hex(0xE8E8F0), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_line_rounded(dial_needle, true, LV_PART_MAIN | LV_STATE_DEFAULT);
-
     // Hub, half of it below the bottom edge of the panel.
     lv_obj_t * hub = lv_obj_create(cont);
-    lv_obj_set_size(hub, 150, 150);
+    lv_obj_set_size(hub, HUB_SIZE, HUB_SIZE);
     lv_obj_align(hub, LV_ALIGN_CENTER, 0, 0);
     lv_obj_remove_flag(hub, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_radius(hub, LV_RADIUS_CIRCLE, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -271,11 +234,9 @@ void ui_Screen10_screen_init(void)
     lv_obj_set_style_border_color(hub, lv_color_hex(0x1A1D24), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(hub, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    // BIG gear indicator, dead centre of the panel — created last (a sibling
-    // of `cont`, not a child of it) so it paints over the whole dial subtree,
-    // including the needle: at RPM values where the needle swings anywhere
-    // near vertical it visibly cuts across the shaft. Same styling as the
-    // dashboard's own ui_gearnum for a consistent look between screens.
+    // BIG gear indicator, dead centre of the panel. The needle passes behind it:
+    // ui_Screen10_dial keys on its white, so it must stay white. Same styling as
+    // the dashboard's own ui_gearnum for a consistent look between screens.
     ui_Screen10_gearnum = lv_label_create(ui_Screen10);
     lv_obj_set_size(ui_Screen10_gearnum, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_align(ui_Screen10_gearnum, LV_ALIGN_CENTER, 0, 0);
@@ -318,11 +279,9 @@ void ui_Screen10_screen_init(void)
 
 
 
-    needle_a10  = INT32_MIN;
-    needle_zone = -1;
-    shown_rpm   = INT32_MIN;
-    shift_lit   = false;
-    needle_point_at(0.0f);
+    rpm_zone  = -1;
+    shown_rpm = INT32_MIN;
+    shift_lit = false;
 }
 
 void ui_Screen10_screen_destroy(void)
@@ -332,7 +291,6 @@ void ui_Screen10_screen_destroy(void)
     ui_Screen10_dashboardbutton = NULL;
     ui_Screen10_menubutton = NULL;
     ui_Screen10_gearnum = NULL;
-    dial_needle   = NULL;
     dial_readout  = NULL;
     dial_shiftbar = NULL;
 }

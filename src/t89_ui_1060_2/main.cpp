@@ -71,7 +71,7 @@ void setup(void) {
 
     if (lvgl_glue_lock(0)) {
         ui_init();
-        if (!needle_fb_init()) Serial.println("[T89-P4] needle_fb_init FAILED - Screen8 has no needle");
+        if (!needle_fb_init()) Serial.println("[T89-P4] needle_fb_init FAILED - the dials have no needle");
         lvgl_glue_unlock();
     }
 
@@ -84,7 +84,13 @@ void loop(void) {
     // Serial 'p' mirrors the SETTINGS switch — lets pit mode be exercised from
     // the host without touching the screen.
     while (Serial.available()) {
-        if (Serial.read() == 'p') pitServerRequestToggle();
+        const int c = Serial.read();
+        if (c == 'p') pitServerRequestToggle();
+        // '+' / '-' tune the needle inertia live; the default is in needle_fb.c.
+        if (c == '+' || c == '-') {
+            needle_fb_set_tau_ms(needle_fb_get_tau_ms() + (c == '+' ? 5 : -5));
+            Serial.printf("[NEEDLE] tau=%d ms\n", needle_fb_get_tau_ms());
+        }
     }
 
     canUpdate();

@@ -7,6 +7,8 @@
 extern "C" {
 #endif
 
+#include "../needle_fb.h"
+
 // SCREEN: ui_Screen6
 extern void ui_Screen6_screen_init(void);
 extern void ui_Screen6_screen_destroy(void);
@@ -18,9 +20,8 @@ extern lv_obj_t * ui_Screen6_menubutton;
 // the screen currently on the panel, so it is safe to call every gauge tick.
 void ui_Screen6_set_rpm(uint16_t rpm);
 
-// Point the needle at `rpm`. Called once per refresh by ui_needle.c, which does
-// the smoothing; skips the redraw when the angle has not visibly changed.
-void ui_Screen6_move_needle(float rpm);
+// Needle geometry, for needle_fb.c.
+extern const needle_fb_dial_t ui_Screen6_dial;
 
 #ifdef __cplusplus
 } /*extern "C"*/

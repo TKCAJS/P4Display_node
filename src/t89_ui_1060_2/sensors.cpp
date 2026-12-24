@@ -2,8 +2,6 @@
 #include <Arduino.h>
 #include <cmath>
 
-static const float RPM_IDLE = 2000.0f;
-static const float RPM_PEAK = 14000.0f;   // ui_gaugerpm's full scale, and a hard ceiling
 
 // Triangle wave between lo and hi at `per_s` units/second, a pure function of
 // millis(). These must not step a static per call: canGetSnapshot() is read
@@ -35,50 +33,45 @@ float get_pump_duty() {
   return sweep(0.0f, 100.0f, 2.0f, 37.0f);
 }
 
-// Simulated engine: idle bobble -> pull to the limiter -> back off, repeat.
-//
-// Each state latches its duration on entry and normalises progress over that
-// same duration, so a ramp lands exactly on its end value. (Re-rolling random()
-// on every call while dividing progress by a fixed 600 ms let the quadratic
-// keep climbing once a rev outlasted that, briefly reporting over 30,000 RPM
-// and wrapping the uint16_t in the snapshot.)
-float get_rpm() {
-  static unsigned long state_start = 0;
-  static unsigned long state_ms    = 3000;   // latched once per state
-  static int           state       = 0;      // 0=idle, 1=revving, 2=backing off
+// Simulated engine as the display will see it over CAN: idle, throttle blips, a
+// pull up through the gears past the redline, then a braking run with downshift
+// blips. Each entry ramps from the previous RPM to `rpm` over `ms`.
+static const struct { uint16_t rpm; uint16_t ms; } RPM_RUN[] = {
+  { 2000, 1500 },
+  { 8000,  180 }, { 2200, 350 }, { 9500, 200 }, { 2200, 400 }, { 2000, 600 },   // blips
+  {13000,  900 }, { 9200,  60 },                                                 // upshifts
+  {13000, 1300 }, { 9800,  60 },
+  {13200, 1800 }, {10300,  60 },
+  {12600, 2200 },
+  { 8000,  700 }, {10500,  90 },                                                 // downshifts
+  { 7000,  600 }, { 9500,  90 },
+  { 5000,  700 }, { 2000, 500 },
+};
 
-  const unsigned long now  = millis();
-  const unsigned long t    = now - state_start;
-  const float         prog = state_ms ? (float)t / (float)state_ms : 1.0f;
-
-  float rpm = RPM_IDLE;
-
-  switch (state) {
-    case 0:  // IDLE - bobble around idle
-      rpm = RPM_IDLE + sinf((float)t / 100.0f) * 100.0f;
-      if (t >= state_ms) {
-        state = 1; state_start = now; state_ms = random(650, 3000);
-      }
-      break;
-
-    case 1:  // REVVING UP - quadratic pull to the limiter
-      rpm = RPM_IDLE + (RPM_PEAK - RPM_IDLE) * prog * prog;
-      if (t >= state_ms) {
-        rpm = RPM_PEAK;
-        state = 2; state_start = now; state_ms = 500;
-      }
-      break;
-
-    case 2:  // BACKING OFF - quadratic drop back to idle
-      rpm = RPM_PEAK - (RPM_PEAK - RPM_IDLE) * prog * prog;
-      if (t >= state_ms) {
-        rpm = RPM_IDLE;
-        state = 0; state_start = now; state_ms = random(2000, 5000);
-      }
-      break;
+static float rpm_run(uint32_t t) {
+  float from = RPM_RUN[0].rpm;
+  for (const auto& s : RPM_RUN) {
+    if (t < s.ms) return from + ((float)s.rpm - from) * (float)t / (float)s.ms;
+    t -= s.ms;
+    from = s.rpm;
   }
+  return from;
+}
 
-  if (rpm < 0.0f)     rpm = 0.0f;
-  if (rpm > RPM_PEAK) rpm = RPM_PEAK;
-  return rpm;
+// The main node broadcasts RPM every ~20 ms, so the value holds between
+// broadcasts: a new one every 20 +/- 2 ms, with +/- 20 RPM of measuring noise.
+// Calls in between return the held value, however often they come.
+float get_rpm() {
+  static uint32_t total_ms = 0;
+  static uint32_t next_ms  = 0;
+  static float    held     = 2000.0f;
+
+  if (total_ms == 0) for (const auto& s : RPM_RUN) total_ms += s.ms;
+
+  const uint32_t now = millis();
+  if ((int32_t)(now - next_ms) >= 0) {
+    held    = rpm_run(now % total_ms) + (float)random(-20, 21);
+    next_ms = now + (uint32_t)random(18, 23);
+  }
+  return held;
 }

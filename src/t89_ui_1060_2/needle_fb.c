@@ -1,6 +1,5 @@
 #include "needle_fb.h"
 #include "ui.h"
-#include "ui_needle.h"
 #include "board_p4_1060.h"
 
 #include "esp_cache.h"
@@ -19,6 +18,12 @@
 #define LATE_US         24000       // 1.5 panel refreshes
 #define MAX_RECTS       16
 
+// Default inertia. In a simulated 20 ms RPM feed with noise this lags ~30 ms;
+// halving it nearly doubles how unevenly the needle steps, and neither a second
+// filter stage nor gliding between samples did much better at the same lag.
+#define DEFAULT_TAU_MS  30
+#define MAX_STEP_US     100000      // a longer gap is a stall, not motion
+
 // Above loop() on the same core; LVGL has the other one.
 #define TASK_CORE       1
 #define TASK_PRIO       5
@@ -28,12 +33,18 @@ typedef struct {
     int       n;
 } rects_t;
 
+static const needle_fb_dial_t * const s_dials[] = {
+    &ui_Screen6_dial, &ui_Screen8_dial, &ui_Screen9_dial, &ui_Screen10_dial,
+};
+#define DIAL_CNT (sizeof(s_dials) / sizeof(s_dials[0]))
+static needle_sprite_t   s_sprites[DIAL_CNT];   // drawable copies of their images
+
 static uint16_t *        s_bg;          // LVGL's picture, without the needle
 static SemaphoreHandle_t s_mutex;       // held while composing or changing mode
 static portMUX_TYPE      s_lock = portMUX_INITIALIZER_UNLOCKED;     // s_dirty, s_stats
 
 // Written under s_mutex by the LVGL task.
-static const needle_fb_dial_t * s_dial; // dial being shown, NULL = LVGL owns the panel
+static int               s_dial = -1;   // index of the dial shown, -1 = LVGL owns the panel
 static bool              s_bg_ready;    // s_bg holds a complete picture of it
 
 static rects_t           s_pending;     // LVGL task only: areas of the refresh in progress
@@ -41,6 +52,7 @@ static rects_t           s_dirty[2];    // per framebuffer: where it is behind s
 static needle_spans_t    s_drawn[2];    // per framebuffer: the needle it contains
 
 static volatile float    s_target;
+static volatile int      s_tau_ms = DEFAULT_TAU_MS;
 static struct {
     uint32_t frames, late, work_max, gap_max;
     uint64_t work_sum;
@@ -113,6 +125,22 @@ static uint16_t zone_color565(float rpm)
 
 /* ------------------------------------------------------------------ */
 
+// Where a needle at `rpm` is `dt_us` later.
+static float ease(float rpm, float target, int64_t dt_us)
+{
+    if(dt_us > MAX_STEP_US) dt_us = MAX_STEP_US;
+    rpm += (target - rpm) * (1.0f - expf(-(float)dt_us / (1000.0f * s_tau_ms)));
+    return (fabsf(target - rpm) < 5.0f) ? target : rpm;
+}
+
+static void draw_needle(uint16_t * fb, float rpm, uint16_t color, needle_spans_t * out)
+{
+    const needle_fb_dial_t * d = s_dials[s_dial];
+    const float angle = (d->rot_deg + d->sweep_deg * rpm / RPM_GAUGE_MAX) * DEG2RAD;
+    if(d->image) needle_draw_sprite(fb, W, H, &d->mount, &s_sprites[s_dial], angle, out);
+    else needle_draw_line(fb, W, H, &d->mount, &d->line, angle, color, out);
+}
+
 static void needle_task(void * arg)
 {
     (void)arg;
@@ -127,7 +155,7 @@ static void needle_task(void * arg)
         const int64_t t0 = esp_timer_get_time();
 
         xSemaphoreTake(s_mutex, portMAX_DELAY);
-        if(s_dial == NULL || !s_bg_ready) {
+        if(s_dial < 0 || !s_bg_ready) {
             xSemaphoreGive(s_mutex);
             showing = false;
             continue;
@@ -140,7 +168,7 @@ static void needle_task(void * arg)
             rpm       = target;     // open at the current RPM, no sweep from zero
             shown_rpm = -1.0f;
         }
-        else rpm = ui_needle_ease(rpm, target, t0 - last_us);
+        else rpm = ease(rpm, target, t0 - last_us);
         last_us = t0;
 
         uint16_t * fb = board_p4_get_framebuffer();
@@ -160,9 +188,7 @@ static void needle_task(void * arg)
 
         for(int i = 0; i < dirty.n; i++) restore_rect(fb, &dirty.a[i]);
         restore_spans(fb, &s_drawn[k]);
-        needle_raster_draw(fb, W, H, &s_dial->shape,
-                           (s_dial->rot_deg + s_dial->sweep_deg * rpm / RPM_GAUGE_MAX) * DEG2RAD,
-                           color, &s_drawn[k]);
+        draw_needle(fb, rpm, color, &s_drawn[k]);
         sync_spans(fb, &s_drawn[k]);
         board_p4_swap();
         xSemaphoreGive(s_mutex);
@@ -190,10 +216,12 @@ static void needle_task(void * arg)
 static void refr_start_cb(lv_event_t * e)
 {
     (void)e;
-    const needle_fb_dial_t * dial = NULL;
+    int dial = -1;
     // Not during a slide: both screens are in motion then, a fixed needle is not.
     if(lv_display_get_screen_prev(NULL) == NULL && lv_screen_active() != NULL) {
-        if(lv_screen_active() == ui_Screen8) dial = &ui_Screen8_dial;
+        for(size_t i = 0; i < DIAL_CNT; i++) {
+            if(*s_dials[i]->screen == lv_screen_active()) dial = (int)i;
+        }
     }
     if(dial == s_dial) return;
 
@@ -212,7 +240,7 @@ static void refr_start_cb(lv_event_t * e)
 
 bool needle_fb_flush(const lv_area_t * area, const uint16_t * px, bool last)
 {
-    if(s_dial == NULL) return false;
+    if(s_dial < 0) return false;
 
     const size_t w = (size_t)(area->x2 - area->x1 + 1);
     for(int32_t y = area->y1; y <= area->y2; y++, px += w) {
@@ -240,6 +268,9 @@ void needle_fb_set_target(uint16_t rpm)
     s_target = (float)LV_MIN(rpm, RPM_GAUGE_MAX);
 }
 
+void needle_fb_set_tau_ms(int ms) { s_tau_ms = LV_CLAMP(5, ms, 200); }
+int  needle_fb_get_tau_ms(void)   { return s_tau_ms; }
+
 void needle_fb_take_stats(needle_fb_stats_t * out)
 {
     portENTER_CRITICAL(&s_lock);
@@ -253,8 +284,32 @@ void needle_fb_take_stats(needle_fb_stats_t * out)
     out->work_avg_us = out->frames ? (uint32_t)(sum / out->frames) : 0;
 }
 
+// Premultiplied copy of an ARGB8888 image, so drawing need not do it per pixel.
+static bool sprite_create(const needle_fb_dial_t * d, needle_sprite_t * out)
+{
+    const lv_image_dsc_t * img = d->image;
+    const size_t n = (size_t)img->header.w * img->header.h;
+    if(img->header.cf != LV_COLOR_FORMAT_ARGB8888 || img->data_size != n * 4) return false;
+    uint32_t * px = heap_caps_aligned_alloc(CACHE_LINE, n * 4, MALLOC_CAP_SPIRAM);
+    if(px == NULL) return false;
+    for(size_t i = 0; i < n; i++) {
+        const uint8_t * s = img->data + i * 4;      // B, G, R, A
+        const uint32_t  a = s[3];
+        px[i] = (a << 24) | ((s[2] * a / 255) << 16) | ((s[1] * a / 255) << 8) | (s[0] * a / 255);
+    }
+    *out = (needle_sprite_t) {
+        .px = px, .w = img->header.w, .h = img->header.h,
+        .pivot_x = d->pivot_x, .pivot_y = d->pivot_y,
+    };
+    needle_sprite_measure(out);
+    return true;
+}
+
 bool needle_fb_init(void)
 {
+    for(size_t i = 0; i < DIAL_CNT; i++) {
+        if(s_dials[i]->image && !sprite_create(s_dials[i], &s_sprites[i])) return false;
+    }
     s_bg    = heap_caps_aligned_alloc(CACHE_LINE, (size_t)W * H * 2, MALLOC_CAP_SPIRAM);
     s_mutex = xSemaphoreCreateMutex();
     if(!s_bg || !s_mutex || board_p4_refresh_events_init() != ESP_OK) return false;

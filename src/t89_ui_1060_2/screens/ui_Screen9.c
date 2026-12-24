@@ -1,19 +1,13 @@
 // Screen 9 - RPM 4: the Screen8 half-dial done as a brass-and-parchment
 // instrument, with fancypointer.png as the needle.
 //
-// The needle is the one thing here that is not drawn from primitives: it is an
-// lv_image rotated about the centre of its boss. That is cheap in memory —
-// lv_draw_sw_img transforms in strips capped at MAX_BUF_SIZE (4 lines of the
-// panel, 6.4 KB) rather than buffering the whole rotated image — but it is not
-// cheap in time, so the angle is quantised to a whole degree before anything is
-// asked to redraw.
+// The pointer is drawn over the finished picture by needle_fb.c, which turns the
+// image itself: LVGL's own image rotation took this screen down to ~12 fps.
 //
-// The image is pre-scaled by the converter (see images/fancypointer.c) so the
-// boss-to-tip distance is exactly NEEDLE_LEN on the panel; the artwork here is
-// pre-cut at 1.25x so no runtime scale is stacked on the rotation.
+// The image is pre-scaled by the converter (see images/fancypointer.c), so it is
+// drawn 1:1.
 
 #include "ui.h"
-#include <math.h>
 
 #define PANEL_H         600
 #define DIAL_SIZE       1024
@@ -22,24 +16,16 @@
 #define DIAL_ROT_DEG    180                 // 0 RPM at 9 o'clock ...
 #define DIAL_SWEEP_DEG  180                 // ... sweeping clockwise to 3 o'clock
 
-// Rotation pivot for fancypointer.c, in image coordinates. The boss centre is at
-// (23.5, 26.2) but the pivot is set 35 px OUTSIDE the left edge, so the pointer
-// reaches 369 px from the dial centre rather than the image's own 310 — the tip
-// now runs right up to the inner end of the ticks at 370.
+// Rotation pivot for fancypointer.c, in image pixels. Y is the row the tip lies
+// on, so the pointer reads true. X is 43 px OUTSIDE the left edge, which brings
+// the tip out to the inner end of the ticks.
 //
-// A negative pivot is fine: lv_pct_to_px() only reinterprets a coordinate whose
-// type bits say LV_COORD_TYPE_SPEC, and a negative int carries PX_NEG, so it is
-// passed through as plain pixels. lv_image ext_draw_size comes from the actual
-// transformed corners, so nothing gets clipped either.
-//
-// The cost is that the boss now orbits the dial centre at a radius of 58.5 px
-// rather than spinning in place, and with its own ~22 px radius it reaches 80.5
-// px out — well past the 55 px hub, so the ball swings clear of the brass as it
-// sweeps. Deliberate: covering it needs a 170 px hub, which reads as far too
-// heavy for this dial.
+// The cost is that the boss orbits the dial centre rather than spinning in
+// place and swings clear of the brass as it sweeps. Deliberate: covering it
+// needs a far bigger hub, which reads as too heavy for this dial.
 #define POINTER_PIVOT_X (-43)
-#define POINTER_PIVOT_Y 32
-#define HUB_SIZE        137
+#define POINTER_PIVOT_Y 33
+#define HUB_SIZE        138                 // even, so it centres exactly on the pivot
 
 // Aged ivory face, brass bezel, iron-gall lettering.
 #define COL_FACE        0xE8DFC8
@@ -49,15 +35,23 @@
 #define COL_INK_LIGHT   0x6B5A44
 #define COL_RED         0x8E2018
 
+const needle_fb_dial_t ui_Screen9_dial = {
+    .screen = &ui_Screen9,
+    .mount = { .cx = DIAL_R - 0.5f, .cy = PANEL_H - 0.5f, .hub_r = HUB_SIZE / 2 },
+    .image   = &fancypointer,
+    .pivot_x = POINTER_PIVOT_X,
+    .pivot_y = POINTER_PIVOT_Y,
+    .rot_deg   = DIAL_ROT_DEG,
+    .sweep_deg = DIAL_SWEEP_DEG,
+};
+
 lv_obj_t * ui_Screen9;
 lv_obj_t * ui_Screen9_dashboardbutton = NULL;
 lv_obj_t * ui_Screen9_menubutton = NULL;
 
-static lv_obj_t * dial_pointer = NULL;
 static lv_obj_t * dial_readout = NULL;
 
 // Dial state, all reset by ui_Screen9_screen_init().
-static int32_t needle_deg = INT32_MIN;  // last drawn angle, whole degrees
 static int32_t shown_rpm  = INT32_MIN;
 
 static lv_style_t style_redline_arc;
@@ -68,25 +62,11 @@ static lv_style_t style_redline_minor;
 // major_tick_every 4, the same scale as the other three rev counters.
 static const char * tick_labels[] = {"0", "2", "4", "6", "8", "10", "12", "14", NULL};
 
-void ui_Screen9_move_needle(float rpm)
-{
-    // A whole degree is ~5 px at the tip. Finer than that is below what the
-    // rotation can resolve anyway, and every step costs a full transform of the
-    // pointer's bounding box.
-    const int32_t deg = DIAL_ROT_DEG +
-                        (int32_t)lroundf(rpm * (float)DIAL_SWEEP_DEG / RPM_GAUGE_MAX);
-    if(deg != needle_deg) {
-        needle_deg = deg;
-        lv_image_set_rotation(dial_pointer, deg * 10);   // LVGL angles are 0.1 deg
-    }
-}
-
 void ui_Screen9_set_rpm(uint16_t rpm)
 {
     // Screen9 is built once at boot but only one screen is ever on the panel;
-    // rotating a needle nobody can see is the most expensive thing this file
-    // can do for no reason at all.
-    if(dial_pointer == NULL || lv_screen_active() != ui_Screen9) return;
+    // repainting a readout nobody can see just burns framebuffer bandwidth.
+    if(dial_readout == NULL || lv_screen_active() != ui_Screen9) return;
 
     if(rpm > RPM_GAUGE_MAX) rpm = RPM_GAUGE_MAX;
 
@@ -220,13 +200,6 @@ void ui_Screen9_screen_init(void)
     lv_obj_set_style_text_font(unit, &lv_font_montserrat_24, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_align(unit, LV_ALIGN_CENTER, 0, -125);
 
-    // Pointer, placed so its boss sits on the dial centre, then the hub over
-    // the boss. Creation order is z-order.
-    dial_pointer = lv_image_create(cont);
-    lv_image_set_src(dial_pointer, &fancypointer);
-    lv_image_set_pivot(dial_pointer, POINTER_PIVOT_X, POINTER_PIVOT_Y);
-    lv_obj_set_pos(dial_pointer, DIAL_R - POINTER_PIVOT_X, DIAL_R - POINTER_PIVOT_Y);
-
     lv_obj_t * hub = lv_obj_create(cont);
     lv_obj_set_size(hub, HUB_SIZE, HUB_SIZE);
     lv_obj_align(hub, LV_ALIGN_CENTER, 0, 0);
@@ -238,9 +211,7 @@ void ui_Screen9_screen_init(void)
     lv_obj_set_style_border_color(hub, lv_color_hex(0x3A2E14), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(hub, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    needle_deg = INT32_MIN;
     shown_rpm  = INT32_MIN;
-    lv_image_set_rotation(dial_pointer, DIAL_ROT_DEG * 10);
 }
 
 void ui_Screen9_screen_destroy(void)
@@ -249,6 +220,5 @@ void ui_Screen9_screen_destroy(void)
     ui_Screen9 = NULL;
     ui_Screen9_dashboardbutton = NULL;
     ui_Screen9_menubutton = NULL;
-    dial_pointer = NULL;
     dial_readout = NULL;
 }

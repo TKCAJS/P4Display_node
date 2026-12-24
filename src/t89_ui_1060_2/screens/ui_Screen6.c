@@ -1,11 +1,10 @@
 // Screen 6 - Test: rev counter drawn with stock LVGL widgets
 //
 // lv_scale supplies the dial (arc, ticks, labels, redline section); the needle
-// is an lv_line whose two points and object position are recomputed per frame.
+// is drawn over the finished picture by needle_fb.c, in step with the panel.
 // Nothing here needs vector graphics, so LV_MEM_SIZE stays at its stock 64 KB.
 
 #include "ui.h"
-#include <math.h>
 
 #define GAUGE_SIZE      588                 // 600 panel - 6 px top and bottom
 #define GAUGE_R         (GAUGE_SIZE / 2)
@@ -25,23 +24,25 @@
 #define NEEDLE_TAIL     42                  // counterweight behind the pivot
 #define NEEDLE_WIDTH    7
 
-#define DEG2RAD         0.017453292f
+#define HUB_SIZE        66                  // even, so it centres exactly on the pivot
+
+// Drawn by needle_fb.c. The dial is centred on the 1024x600 panel.
+const needle_fb_dial_t ui_Screen6_dial = {
+    .screen = &ui_Screen6,
+    .mount = { .cx = 511.5f, .cy = 299.5f, .hub_r = HUB_SIZE / 2 },
+    .line = { .r0 = -NEEDLE_TAIL, .r1 = NEEDLE_LEN, .half_width = NEEDLE_WIDTH / 2.0f },
+    .rot_deg   = GAUGE_ROT_DEG,
+    .sweep_deg = GAUGE_SWEEP_DEG,
+};
 
 lv_obj_t * ui_Screen6;
 lv_obj_t * ui_Screen6_dashboardbutton = NULL;
 lv_obj_t * ui_Screen6_menubutton = NULL;
 
-static lv_obj_t * gauge_needle   = NULL;
 static lv_obj_t * gauge_readout  = NULL;
 static lv_obj_t * gauge_shiftled = NULL;
 
-// lv_line keeps the pointer it is given rather than copying, so these must
-// outlive every set_points() call.
-static lv_point_precise_t needle_points[2];
-
-// Needle state, all reset by ui_Screen6_screen_init().
-static int32_t needle_a10  = INT32_MIN;   // last drawn angle, tenths of a degree
-static int32_t needle_zone = -1;     // 0 = silver, 1 = amber, 2 = red
+// Dial state, all reset by ui_Screen6_screen_init().
 static int32_t shown_rpm   = INT32_MIN;
 static bool    shift_lit   = false;
 
@@ -53,68 +54,13 @@ static lv_style_t style_redline_minor;
 // major tick — 8 majors for 29 ticks at major_tick_every 4.
 static const char * tick_labels[] = {"0", "2", "4", "6", "8", "10", "12", "14", NULL};
 
-// Point the needle at `rpm`, moving the line object to sit exactly on its own
-// bounding box.
-//
-// This is why the needle isn't driven by lv_scale_set_line_needle_value(): that
-// helper anchors the line to the scale's top-left and keeps the pivot in the
-// point list, so an LV_SIZE_CONTENT line ends up as large as the dial and every
-// frame invalidates up to ~290 KB of RGB565. Re-basing the points on their own
-// bounding box each frame invalidates only the needle itself. lv_line already
-// reports ext_draw_size = line_width, which covers the rounded caps.
-static void needle_point_at(float rpm)
-{
-    const float a  = (GAUGE_ROT_DEG + GAUGE_SWEEP_DEG * rpm / RPM_MAX) * DEG2RAD;
-    const float ux = cosf(a);
-    const float uy = sinf(a);
-
-    const int32_t tip_x  = GAUGE_R + (int32_t)lroundf(ux * NEEDLE_LEN);
-    const int32_t tip_y  = GAUGE_R + (int32_t)lroundf(uy * NEEDLE_LEN);
-    const int32_t tail_x = GAUGE_R - (int32_t)lroundf(ux * NEEDLE_TAIL);
-    const int32_t tail_y = GAUGE_R - (int32_t)lroundf(uy * NEEDLE_TAIL);
-
-    const int32_t min_x = LV_MIN(tip_x, tail_x);
-    const int32_t min_y = LV_MIN(tip_y, tail_y);
-
-    // lv_line_set_points() keeps the caller's array rather than copying it, so
-    // the points have to be written relative to the line's own bounding box,
-    // which lv_obj_set_pos() then parks at (min_x, min_y).
-    needle_points[0].x = tail_x - min_x;
-    needle_points[0].y = tail_y - min_y;
-    needle_points[1].x = tip_x  - min_x;
-    needle_points[1].y = tip_y  - min_y;
-
-    lv_line_set_points(gauge_needle, needle_points, 2);
-    lv_obj_set_pos(gauge_needle, min_x, min_y);
-}
-
-void ui_Screen6_move_needle(float rpm)
-{
-    // Skip the redraw entirely once the needle has settled: below a tenth of a
-    // degree the line lands on the same pixels anyway.
-    const int32_t a10 = (int32_t)lroundf(rpm * (GAUGE_SWEEP_DEG * 10.0f) / RPM_MAX);
-    if(a10 != needle_a10) {
-        needle_a10 = a10;
-        needle_point_at(rpm);
-    }
-}
-
 void ui_Screen6_set_rpm(uint16_t rpm)
 {
     // Screen6 is built once at boot but only one screen is ever on the panel;
-    // repainting a needle nobody can see just burns framebuffer bandwidth.
-    if(gauge_needle == NULL || lv_screen_active() != ui_Screen6) return;
+    // repainting a readout nobody can see just burns framebuffer bandwidth.
+    if(gauge_readout == NULL || lv_screen_active() != ui_Screen6) return;
 
     if(rpm > RPM_MAX) rpm = RPM_MAX;
-
-    const int32_t zone = (rpm >= RPM_REDLINE) ? 2 : (rpm >= RPM_AMBER) ? 1 : 0;
-    if(zone != needle_zone) {
-        needle_zone = zone;
-        lv_color_t c = (zone == 2) ? lv_color_hex(0xFF2A2A)
-                       : (zone == 1) ? lv_color_hex(0xFFB020)
-                       : lv_color_hex(0xE8E8F0);
-        lv_obj_set_style_line_color(gauge_needle, c, LV_PART_MAIN | LV_STATE_DEFAULT);
-    }
 
     // Digital readout, quantised to 100 RPM so it stays legible while sweeping
     // and doesn't repaint a 5-digit DSEG label on every frame.
@@ -252,15 +198,8 @@ void ui_Screen6_screen_init(void)
     lv_obj_set_style_text_font(unit, &lv_font_montserrat_24, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_align(unit, LV_ALIGN_CENTER, 0, 175);
 
-    // Needle, then the hub over its pivot. Creation order is z-order, so the hub
-    // hides the tail's inner end and the readout stays legible under a sweep.
-    gauge_needle = lv_line_create(cont);
-    lv_obj_set_style_line_width(gauge_needle, NEEDLE_WIDTH, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_line_color(gauge_needle, lv_color_hex(0xE8E8F0), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_line_rounded(gauge_needle, true, LV_PART_MAIN | LV_STATE_DEFAULT);
-
     lv_obj_t * hub = lv_obj_create(cont);
-    lv_obj_set_size(hub, 65, 65);
+    lv_obj_set_size(hub, HUB_SIZE, HUB_SIZE);
     lv_obj_align(hub, LV_ALIGN_CENTER, 0, 0);
     lv_obj_remove_flag(hub, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_radius(hub, LV_RADIUS_CIRCLE, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -270,11 +209,8 @@ void ui_Screen6_screen_init(void)
     lv_obj_set_style_border_color(hub, lv_color_hex(0x1A1D24), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(hub, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    needle_a10  = INT32_MIN;
-    needle_zone = -1;
-    shown_rpm   = INT32_MIN;
-    shift_lit   = false;
-    needle_point_at(0.0f);
+    shown_rpm = INT32_MIN;
+    shift_lit = false;
 }
 
 void ui_Screen6_screen_destroy(void)
@@ -283,7 +219,6 @@ void ui_Screen6_screen_destroy(void)
     ui_Screen6 = NULL;
     ui_Screen6_dashboardbutton = NULL;
     ui_Screen6_menubutton = NULL;
-    gauge_needle   = NULL;
     gauge_readout  = NULL;
     gauge_shiftled = NULL;
 }

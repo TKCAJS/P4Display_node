@@ -22,7 +22,13 @@ extern "C" {
 #include "needle_raster.h"
 
 typedef struct {
-    needle_shape_t shape;
+    lv_obj_t ** screen;             // the screen this dial is on
+    needle_mount_t mount;
+    // The needle is `image` if set (ARGB8888, pointing right, turning about
+    // pivot_x/pivot_y in its own pixels), otherwise `line` in the zone colour.
+    const lv_image_dsc_t * image;
+    float pivot_x, pivot_y;
+    needle_line_t line;
     float rot_deg;      // angle at 0 RPM, clockwise from 3 o'clock
     float sweep_deg;    // travel from 0 to RPM_GAUGE_MAX
 } needle_fb_dial_t;
@@ -33,6 +39,10 @@ bool needle_fb_init(void);
 
 // Latest RPM reading. Needs no lock.
 void needle_fb_set_target(uint16_t rpm);
+
+// Needle inertia as a time constant: lower is snappier, higher is smoother.
+void needle_fb_set_tau_ms(int ms);
+int  needle_fb_get_tau_ms(void);
 
 // From LVGL's flush callback: takes the area if the direct needle is showing,
 // otherwise returns false and the caller flushes as usual.
