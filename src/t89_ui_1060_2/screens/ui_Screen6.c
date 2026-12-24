@@ -1,7 +1,7 @@
 // Screen 6 - rev counter
 //
 // The dial is one picture, images/dial_face.c, drawn by tools/make_dial.py:
-// bezel, ticks, numerals and hub. LVGL adds what changes - digital readout,
+// bezel, ticks, numerals, windows and hub. LVGL adds what changes - digital readout,
 // gear, shift bars - and needle_fb.c draws the needle over the finished
 // picture in step with the panel.
 //
@@ -11,12 +11,13 @@
 #include "ui.h"
 
 // The dial is centred on the 1024x600 panel; offsets below are from its pivot.
-// Angles, hub and readout must match tools/make_dial.py.
+// Angles, hub and windows must match tools/make_dial.py.
 #define DIAL_ROT_DEG    39                  // 0 RPM, clockwise from 3 o'clock
 #define DIAL_SWEEP_DEG  270
 #define HUB_R           36
-#define READOUT_Y       106
-#define GEAR_X          162                 // in the quarter the sweep leaves empty
+#define READOUT_Y       109
+#define GEAR_X          170                 // in the quarter the sweep leaves empty
+#define GEAR_Y          -28
 
 #define SHIFT_BAR_X     362                 // centre of each bar, either side of the dial
 #define SHIFT_BAR_Y     30                  // down a little, clear of the nav buttons
@@ -30,9 +31,8 @@ const needle_fb_dial_t ui_Screen6_dial = {
     .screen = &ui_Screen6,
     .mount = {
         .cx = 511.5f, .cy = 299.5f, .hub_r = HUB_R,
-        .keys = { { 377, 374, 646, 437 } },     // the needle passes behind the readout
     },
-    .image   = { &needle_dagger_silver, &needle_dagger_amber, &needle_dagger_red },
+    .image   = &needle_dagger,
     .pivot_x = 66,              // as printed by tools/make_needles.py
     .pivot_y = 21,
     .rot_deg   = DIAL_ROT_DEG,
@@ -89,6 +89,18 @@ void ui_Screen6_set_rpm(uint16_t rpm)
     }
 }
 
+static lv_obj_t * readout_label_create(const char * text, uint32_t color)
+{
+    lv_obj_t * label = lv_label_create(ui_Screen6);
+    lv_obj_set_width(label, 250);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(label, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(label, &ui_font_DSEG48, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(label, text);
+    lv_obj_align(label, LV_ALIGN_CENTER, 0, READOUT_Y);
+    return label;
+}
+
 void ui_Screen6_screen_init(void)
 {
     ui_Screen6 = lv_obj_create(NULL);
@@ -118,24 +130,19 @@ void ui_Screen6_screen_init(void)
     lv_image_set_src(face, &dial_face);
     lv_obj_center(face);
 
-    // Fixed width and centred text, so the repainted area is the same every
-    // update instead of growing and shrinking with the digits. Its colours must
-    // stay strong in red: needle_raster.c tells the digits from the dial by it.
-    readout = lv_label_create(ui_Screen6);
-    lv_obj_set_width(readout, 264);
-    lv_obj_set_style_text_align(readout, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_color(readout, lv_color_hex(0xE8EBF2), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(readout, &ui_font_DSEG48, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(readout, "0");
-    lv_obj_align(readout, LV_ALIGN_CENTER, 0, READOUT_Y);
+    // Unlit segments, then the digits in the same box: same font, width and
+    // right alignment, so each digit lands exactly on its blank.
+    readout_label_create("88888", 0x202020);
+    readout = readout_label_create("0", 0xE8EBF2);
 
+    // Fixed size, trimmed below the baseline: the box is what gets repainted.
     ui_Screen6_gearnum = lv_label_create(ui_Screen6);
-    lv_obj_set_width(ui_Screen6_gearnum, 150);
+    lv_obj_set_size(ui_Screen6_gearnum, 120, 132);
     lv_obj_set_style_text_align(ui_Screen6_gearnum, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(ui_Screen6_gearnum, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(ui_Screen6_gearnum, &ui_font_EXO256, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(ui_Screen6_gearnum, &ui_font_EXO2_128, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_label_set_text(ui_Screen6_gearnum, "-");
-    lv_obj_align(ui_Screen6_gearnum, LV_ALIGN_CENTER, GEAR_X, 0);
+    lv_obj_align(ui_Screen6_gearnum, LV_ALIGN_CENTER, GEAR_X, GEAR_Y);
 
     // Last, so nothing covers their touch area.
     ui_screen_nav_buttons_t nav = ui_screen_nav_buttons_create(ui_Screen6);

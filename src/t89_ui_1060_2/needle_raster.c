@@ -3,7 +3,6 @@
 
 #include "needle_raster.h"
 #include <math.h>
-#include <stdbool.h>
 
 static inline float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
@@ -79,23 +78,6 @@ static void box_spans(int w, int h, const needle_mount_t * m, float ux, float uy
     }
 }
 
-// How much of the needle shows at a pixel, given what lies on top. `bg` is the
-// dial's own pixel there.
-static inline float uncovered(const needle_mount_t * m, int x, int y, float dx, float dy, uint16_t bg)
-{
-    float v = 1.0f;
-    const float d2 = dx * dx + dy * dy, r = m->hub_r;
-    if(d2 < (r + 0.5f) * (r + 0.5f)) v = clamp01(sqrtf(d2) - r + 0.5f);
-
-    for(int i = 0; i < NEEDLE_MAX_KEYS; i++) {
-        const needle_rect_t * k = &m->keys[i];
-        if(k->x1 > k->x0 && x >= k->x0 && x <= k->x1 && y >= k->y0 && y <= k->y1) {
-            v *= 1.0f - clamp01(((float)(bg >> 11) - 3.0f) / 26.0f);
-        }
-    }
-    return v;
-}
-
 // First and one-past-last picture column of slice i.
 static inline int slice_col(const needle_sprite_t * s, int i) { return s->w * i / NEEDLE_SLICES; }
 
@@ -158,8 +140,6 @@ void needle_draw_sprite(uint16_t * fb, int w, int h, const needle_mount_t * m,
     box_spans(w, h, m, ux, uy, &box, out);
     sprite_spans(w, m, s, ux, uy, &box, out);
 
-    bool any_key = false;
-    for(int i = 0; i < NEEDLE_MAX_KEYS; i++) any_key |= m->keys[i].x1 > m->keys[i].x0;
     const float clear2 = (m->hub_r + 0.5f) * (m->hub_r + 0.5f);
     const int32_t du = (int32_t)lroundf(ux * 65536.0f), dv = (int32_t)lroundf(-uy * 65536.0f);
     const int32_t umax = (s->w - 1) * 65536 - 1, vmax = (s->h - 1) * 65536 - 1;
@@ -183,8 +163,9 @@ void needle_draw_sprite(uint16_t * fb, int w, int h, const needle_mount_t * m,
             uint32_t col = mix8888(mix8888(a, b, fu), mix8888(c, d, fu), fv);
 
             const float dx = (float)x - m->cx;
-            if(any_key || dx * dx + dy * dy < clear2) {
-                col = mix8888(0, col, (uint32_t)(uncovered(m, x, y, dx, dy, px[x]) * 256.0f));
+            const float d2 = dx * dx + dy * dy;
+            if(d2 < clear2) {       // under the hub, with a soft edge
+                col = mix8888(0, col, (uint32_t)(clamp01(sqrtf(d2) - m->hub_r + 0.5f) * 256.0f));
             }
             if(col >> 24) px[x] = over565(px[x], col);
         }

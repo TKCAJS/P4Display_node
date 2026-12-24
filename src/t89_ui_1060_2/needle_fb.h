@@ -24,10 +24,8 @@ extern "C" {
 typedef struct {
     lv_obj_t ** screen;             // the screen this dial is on
     needle_mount_t mount;
-    // The needle in normal, amber and redline colours: ARGB8888, pointing right,
-    // turning about pivot_x/pivot_y in its own pixels. All the same size; repeat
-    // one image if it does not change.
-    const lv_image_dsc_t * image[3];
+    // ARGB8888, pointing right, turning about pivot_x/pivot_y in its own pixels.
+    const lv_image_dsc_t * image;
     float pivot_x, pivot_y;
     float rot_deg;      // angle at 0 RPM, clockwise from 3 o'clock
     float sweep_deg;    // travel from 0 to RPM_GAUGE_MAX

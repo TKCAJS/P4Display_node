@@ -5,12 +5,8 @@
     python tools/make_dial.py --preview x.png  # picture only
 
 Concept: machined black instrument. Everything that never moves is in here -
-bezel, ticks, numerals, hub, the recess behind the digital readout - lit from
-above. The needle, readout, gear and shift bars are drawn on top at run time.
-
-The readout recess has to stay darker than needle_raster.c's keying threshold
-(red below 0x20), because the needle passes behind the digits there; checked at
-the end.
+bezel, ticks, numerals, hub, the windows for readout and gear - lit from above.
+The digits, shift bars and needle are drawn on top at run time.
 """
 import sys
 
@@ -25,7 +21,9 @@ OUT = "src/t89_ui_1060_2/images/dial_face.c"
 # Must match ui_Screen6.c and ui.h.
 ROT, SWEEP, RPM_MAX, AMBER, RED = 39, 270, 14000, 10000, 12000
 HUB_R = 36
-READOUT = (0, 106, 270, 66)     # centre x, y from the pivot, width, height
+# Windows: centre x, y from the pivot, width, height
+READOUT = (0, 109, 264, 74)
+GEAR = (170, -34, 126, 156)
 
 INK, C_AMBER, C_RED = "E8EBF2", "FFB020", "FF2A2A"
 
@@ -91,6 +89,17 @@ def text(s, cx, cy, px, color, alpha=1.0):
     paint(np.asarray(m, float) / 255 * alpha, rgb(color))
 
 
+def window(x, y, w, h):
+    """Cut through the face: metal lip, black glass sunk behind it. Being a
+    recess, it is dark along the top edge and catches the light at the bottom."""
+    d = rounded(x, y, w, h, 10)
+    v = (Y - y + h / 2) / h
+    paint(np.clip(1 - np.maximum(d - 3, 0) / 5, 0, 1) ** 2 * 0.6, rgb("000000"))
+    paint(np.clip(0.5 - (d - 3) / 0.6, 0, 1), lerp(rgb("4A5261"), rgb("B4BED0"), v))
+    paint(np.clip(0.5 - (d - 0.8) / 0.6, 0, 1), rgb("020304"))
+    paint(np.clip(0.5 - d / 0.6, 0, 1), lerp(rgb("010203"), rgb("0B0E14"), v))
+
+
 def draw():
     dark, mid, bright = rgb("15181E"), rgb("6A7384"), rgb("E3E8F2")
 
@@ -127,13 +136,10 @@ def draw():
         text(str(rpm // 1000), 254 * np.cos(a), 254 * np.sin(a), 37,
              "FFFFFF" if rpm >= RED else C_AMBER if rpm >= AMBER else INK)
 
-    # Readout recess: shaded under its top edge, light caught on its bottom one.
-    x, y, w, h = READOUT
-    d = rounded(x, y, w, h, 9)
-    paint(np.clip(0.5 - (d - 1.6) / 0.6, 0, 1), lerp(rgb("020304"), rgb("3A4250"), (Y - y + h / 2) / h))
-    paint(np.clip(0.5 - d / 0.6, 0, 1), lerp(rgb("010203"), rgb("080A0E"), (Y - y + h / 2) / h))
-    text("RPM", 0, 153, 17, "8A93A5")
-    text("GEAR", 162, -96, 17, "8A93A5")
+    window(*READOUT)
+    window(*GEAR)
+    text("RPM", 0, 160, 17, "8A93A5")
+    text("GEAR", GEAR[0], GEAR[1] - GEAR[3] / 2 + 16, 17, "A4ADBE")
 
     # Hub: shadow, bevelled rim, dished cap, socket screw.
     sh = np.hypot(X, Y - 5)
@@ -154,10 +160,7 @@ def draw():
     # Pure black stays black, so the corners match the screen behind.
     n = np.random.default_rng(89).random((SIZE, SIZE, 1)) - 0.5
     q = np.array([31, 63, 31])
-    c565 = np.where(small > 0, np.round(small * q + n), 0).clip(0, q).astype(np.uint16)
-    x0, y0 = int(C + x - w / 2) + 4, int(C + y - h / 2) + 4
-    assert c565[y0:y0 + h - 8, x0:x0 + w - 8, 0].max() <= 3, "readout recess too light to key on"
-    return c565
+    return np.where(small > 0, np.round(small * q + n), 0).clip(0, q).astype(np.uint16)
 
 
 def main():

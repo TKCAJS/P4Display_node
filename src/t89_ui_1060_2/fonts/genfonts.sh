@@ -37,11 +37,6 @@ gen ui_font_DSEG86              8   60            "$DSEG_MODERN"    # 48 (name i
 gen ui_font_DSEG7classicitalic  1   20            "$DSEG_CLASSIC"   # 16
 gen ui_font_EXO2                4   90            "$EXO2"           # 72
 gen ui_font_EXO2_128            4   160           "$EXO2"           # 128
-# Screen6's gear digit only. No 4.3" counterpart, so no 1.25x rule to
-# follow — 200 px is chosen to read as a step up from the 160 px EXO2_128 while
-# still clearing the dial centre. Restricted to the glyphs GaugeUpdater can put
-# in that label: 0-9, N (neutral), - (between gears), ? (unknown).
-gen ui_font_EXO256              4   200           "$EXO2"           0x2D,0x3F,0x30-0x39,0x4E
 gen ui_font_Font1               1   20            "$INKFREE"        # 16
 gen ui_font_inkfree40           1   50            "$INKFREE"        # 40
 gen ui_font_inkfree402          4   50            "$INKFREE"        # 40

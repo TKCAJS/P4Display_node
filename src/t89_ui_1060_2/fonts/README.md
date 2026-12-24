@@ -20,7 +20,6 @@ someone wants it — see the size table below for the true values.
 | `ui_font_DSEG7classicitalic` | 1 | 16 | **20** | DSEG7Classic-Italic |
 | `ui_font_EXO2` | 4 | 72 | **90** | Exo2-ExtraBoldItalic |
 | `ui_font_EXO2_128` | 4 | 128 | **160** | Exo2-ExtraBoldItalic |
-| `ui_font_EXO256` | 4 | — | **200** | Exo2-ExtraBoldItalic |
 | `ui_font_Font1` | 1 | 16 | **20** | Inkfree |
 | `ui_font_inkfree40` | 1 | 40 | **50** | Inkfree |
 | `ui_font_inkfree402` | 4 | 40 | **50** | Inkfree |
@@ -28,13 +27,6 @@ someone wants it — see the size table below for the true values.
 `ui_font_DSEG86` is 48 px upstream despite the name — that misnomer is carried
 over rather than fixed, so the two trees keep matching symbol semantics.
 
-`ui_font_EXO256` is the one exception to everything above: it has **no 4.3"
-counterpart**, so there is no 1.25x rule to follow, and it is cut to only the
-glyphs `GaugeUpdater` can put in Screen6's gear label — `0-9`, `N`,
-`-`, `?`. At 200 px the full 0x20–0x7f block would cost roughly ten times the
-flash for glyphs that label can never display. Its name is a leftover from the
-SquareLine export it replaced and does not encode the size; it is 200 px, not
-256.
 
 `lv_font_montserrat_*` is not here: it ships with LVGL. This tree references the
 bigger cuts (18/24/36) directly — they were switched on in `lv_conf_v9.h`. Note

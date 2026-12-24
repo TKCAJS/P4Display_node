@@ -61,7 +61,7 @@ extern const lv_image_dsc_t clutch;    // Clutch plate image
 extern const lv_image_dsc_t pot_ver_knob;    // Vertical potentiometer knob
 // Rev counter: face from tools/make_dial.py, needle from tools/make_needles.py
 extern const lv_image_dsc_t dial_face;
-extern const lv_image_dsc_t needle_dagger_silver, needle_dagger_amber, needle_dagger_red;
+extern const lv_image_dsc_t needle_dagger;
 
 // FONTS
 LV_FONT_DECLARE(ui_font_DSEG20);
@@ -72,10 +72,6 @@ LV_FONT_DECLARE(ui_font_DSEG72);
 LV_FONT_DECLARE(ui_font_DSEG86);
 LV_FONT_DECLARE(ui_font_EXO2);
 LV_FONT_DECLARE(ui_font_EXO2_128);
-// 200 px, digits + N/-/? only — the Screen6 gear digit, nothing else.
-// Unlike the rest of this set it is NOT a 1.25x recut of a 4.3" font; there is
-// no 4.3" counterpart. See fonts/README.md.
-LV_FONT_DECLARE(ui_font_EXO256);
 LV_FONT_DECLARE(ui_font_Font1);
 LV_FONT_DECLARE(ui_font_inkfree40);
 LV_FONT_DECLARE(ui_font_inkfree402);

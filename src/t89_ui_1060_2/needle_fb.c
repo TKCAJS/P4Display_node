@@ -35,7 +35,7 @@ typedef struct {
 
 static const needle_fb_dial_t * const s_dials[] = { &ui_Screen6_dial };
 #define DIAL_CNT (sizeof(s_dials) / sizeof(s_dials[0]))
-static needle_sprite_t   s_sprites[DIAL_CNT][3];    // drawable copies of their images
+static needle_sprite_t   s_sprites[DIAL_CNT];   // drawable copies of their images
 
 static uint16_t *        s_bg;          // LVGL's picture, without the needle
 static SemaphoreHandle_t s_mutex;       // held while composing or changing mode
@@ -113,12 +113,6 @@ static void sync_spans(uint16_t * fb, const needle_spans_t * s)
     }
 }
 
-// Index into needle_fb_dial_t.image.
-static int zone_of(float rpm)
-{
-    return (rpm >= RPM_GAUGE_REDLINE) ? 2 : (rpm >= RPM_GAUGE_AMBER) ? 1 : 0;
-}
-
 /* ------------------------------------------------------------------ */
 
 // Where a needle at `rpm` is `dt_us` later.
@@ -129,11 +123,11 @@ static float ease(float rpm, float target, int64_t dt_us)
     return (fabsf(target - rpm) < 5.0f) ? target : rpm;
 }
 
-static void draw_needle(uint16_t * fb, float rpm, int zone, needle_spans_t * out)
+static void draw_needle(uint16_t * fb, float rpm, needle_spans_t * out)
 {
     const needle_fb_dial_t * d = s_dials[s_dial];
     const float angle = (d->rot_deg + d->sweep_deg * rpm / RPM_GAUGE_MAX) * DEG2RAD;
-    needle_draw_sprite(fb, W, H, &d->mount, &s_sprites[s_dial][zone], angle, out);
+    needle_draw_sprite(fb, W, H, &d->mount, &s_sprites[s_dial], angle, out);
 }
 
 static void needle_task(void * arg)
@@ -141,7 +135,6 @@ static void needle_task(void * arg)
     (void)arg;
     bool     showing = false, moving = false;
     float    rpm = 0.0f, shown_rpm = -1.0f;
-    int      shown_zone = 0;
     int64_t  last_us = 0, last_present_us = 0;
 
     for(;;) {
@@ -168,14 +161,13 @@ static void needle_task(void * arg)
 
         uint16_t * fb = board_p4_get_framebuffer();
         const int  k  = board_p4_back_index();
-        const int  zone = zone_of(target);
 
         portENTER_CRITICAL(&s_lock);
         const rects_t dirty = s_dirty[k];
         s_dirty[k].n = 0;
         portEXIT_CRITICAL(&s_lock);
 
-        if(dirty.n == 0 && rpm == shown_rpm && zone == shown_zone) {
+        if(dirty.n == 0 && rpm == shown_rpm) {
             xSemaphoreGive(s_mutex);
             moving = false;
             continue;
@@ -183,13 +175,12 @@ static void needle_task(void * arg)
 
         for(int i = 0; i < dirty.n; i++) restore_rect(fb, &dirty.a[i]);
         restore_spans(fb, &s_drawn[k]);
-        draw_needle(fb, rpm, zone, &s_drawn[k]);
+        draw_needle(fb, rpm, &s_drawn[k]);
         sync_spans(fb, &s_drawn[k]);
         board_p4_swap();
         xSemaphoreGive(s_mutex);
 
-        shown_rpm   = rpm;
-        shown_zone  = zone;
+        shown_rpm = rpm;
 
         const int64_t  now  = esp_timer_get_time();
         const uint32_t work = (uint32_t)(now - t0), gap = (uint32_t)(now - last_present_us);
@@ -280,9 +271,9 @@ void needle_fb_take_stats(needle_fb_stats_t * out)
 }
 
 // Premultiplied copy of an ARGB8888 image, so drawing need not do it per pixel.
-static bool sprite_create(const needle_fb_dial_t * d, int zone, needle_sprite_t * out)
+static bool sprite_create(const needle_fb_dial_t * d, needle_sprite_t * out)
 {
-    const lv_image_dsc_t * img = d->image[zone];
+    const lv_image_dsc_t * img = d->image;
     const size_t n = (size_t)img->header.w * img->header.h;
     if(img->header.cf != LV_COLOR_FORMAT_ARGB8888 || img->data_size != n * 4) return false;
     uint32_t * px = heap_caps_aligned_alloc(CACHE_LINE, n * 4, MALLOC_CAP_SPIRAM);
@@ -303,10 +294,7 @@ static bool sprite_create(const needle_fb_dial_t * d, int zone, needle_sprite_t 
 bool needle_fb_init(void)
 {
     for(size_t i = 0; i < DIAL_CNT; i++) {
-        for(int z = 0; z < 3; z++) {
-            if(z > 0 && s_dials[i]->image[z] == s_dials[i]->image[0]) s_sprites[i][z] = s_sprites[i][0];
-            else if(!sprite_create(s_dials[i], z, &s_sprites[i][z])) return false;
-        }
+        if(!sprite_create(s_dials[i], &s_sprites[i])) return false;
     }
     s_bg    = heap_caps_aligned_alloc(CACHE_LINE, (size_t)W * H * 2, MALLOC_CAP_SPIRAM);
     s_mutex = xSemaphoreCreateMutex();

@@ -11,20 +11,13 @@ extern "C" {
 #include <stdint.h>
 
 #define NEEDLE_MAX_ROWS 600
-#define NEEDLE_MAX_KEYS 2
 #define NEEDLE_SLICES   16
 
-typedef struct { int16_t x0, y0, x1, y1; } needle_rect_t;
-
-// Where a needle turns and what lies on top of it. Coordinates are pixel
+// Where a needle turns. Coordinates are pixel
 // centres: the middle of a 1024 px wide panel is 511.5.
 typedef struct {
     float cx, cy;       // pivot
     float hub_r;        // the needle is hidden within this radius of the pivot
-    // Areas whose lettering stays on top of the needle. The letters are told
-    // from the dial by their red channel, so they must be white, amber or red
-    // on a dark face. Unused entries are all zero.
-    needle_rect_t keys[NEEDLE_MAX_KEYS];
 } needle_mount_t;
 
 // A picture of a needle pointing right. Pixels are premultiplied 0xAARRGGBB;
